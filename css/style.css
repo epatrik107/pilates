@@ -403,14 +403,14 @@ a.text-sage:hover { color: var(--sage-700); }
 /* Lábléc linkek: aláhúzva, hogy ne csak a színük különböztesse meg őket */
 footer a { text-decoration: underline; text-underline-offset: 3px; }
 
-/* ── Instagram csempe (főoldal) ──────────────────────────── */
-/* Mobil az alap: 3x2 rács, kis hézag, teljes szélességű gomb.
-   Gépen (768px felett): 6 kép egy sorban, nagyobb hézag és lekerekítés. */
+/* ── Instagram csempe (Rólam oldal) ──────────────────────── */
+/* Mindig 3 oszlop, mint egy Instagram-profil. Telefonon kis hézag,
+   gépen (768px felett) nagyobb hézag, és legfeljebb 36rem széles, hogy ne legyen túl nagy. */
 .ig-eyebrow { font-size: .72rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--sage-500); }
 .ig-handle { color: var(--sage-700); text-decoration: none; font-weight: 500; }
 .ig-handle:hover, .ig-handle:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
-.ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.ig-tile { position: relative; display: block; overflow: hidden; aspect-ratio: 4 / 5; border-radius: 8px; background: var(--sage-100); }
+.ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ig-tile { position: relative; display: block; overflow: hidden; aspect-ratio: 4 / 5; border-radius: 10px; background: var(--sage-100); }
 .ig-tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
 .ig-tile::after { content: ''; position: absolute; inset: 0; background: rgba(63, 43, 23, .45); opacity: 0; transition: opacity .3s; }
 .ig-tile .ig-hover { position: absolute; inset: 0; z-index: 1; width: 28px; height: 28px; margin: auto; color: #fff; opacity: 0; transition: opacity .3s; }
@@ -420,12 +420,9 @@ footer a { text-decoration: underline; text-underline-offset: 3px; }
   .ig-tile:hover img { transform: scale(1.05); }
   .ig-tile:hover::after, .ig-tile:hover .ig-hover { opacity: 1; }
 }
-.ig-btn { width: 100%; }
-@media (min-width: 576px) { .ig-btn { width: auto; } }
 @media (min-width: 768px) {
-  .ig-grid { grid-template-columns: repeat(6, 1fr); gap: .75rem; }
-  .ig-grid--3 { grid-template-columns: repeat(3, 1fr); max-width: 34rem; margin-inline: auto; }
-  .ig-tile { border-radius: 14px; }
+  .ig-grid { gap: .6rem; max-width: 36rem; margin-inline: auto; }
+  .ig-tile { border-radius: 12px; }
 }
 /* Admin: Instagram-csempék kis előnézete */
 .ig-admin-thumb { width: 48px; height: 60px; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: var(--sage-100); }
