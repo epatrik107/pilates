@@ -137,14 +137,14 @@
       <h2 class="h6 fw-semibold mb-2" style="color:var(--sage-700)">Pilates Esztergomban</h2>
       <p class="mb-0">
         A Balance Studióban talaj pilates, kezdő talaj pilates, Hot Pilates, Booty &amp; Abs és stretching órák várnak
-        kis csoportban, Esztergom belvárosában (Batthyány Lajos u. 11.). Kezdőket és haladókat is szeretettel várunk.
+        kis csoportban, Esztergom belvárosában. Kezdőket és haladókat is szeretettel várunk.
       </p>
     </section>
   </main>
 
   <footer class="border-top py-4 mt-5">
     <div class="container text-center text-muted small">
-      <div class="mb-1">Balance Studio &middot; Pilates Esztergomban &middot; 2500 Esztergom, Batthyány Lajos u. 11. &middot; <a href="tel:+36206658466" class="text-sage text-decoration-none">+36 20 665 8466</a></div>
+      <div class="mb-1">Balance Studio &middot; 2500 Esztergom, Batthyány Lajos u. 11. &middot; <a href="tel:+36206658466" class="text-sage text-decoration-none">+36 20 665 8466</a></div>
       &copy; 2026 Balance Studio. Minden jog fenntartva.
       &middot; <a href="privacy.html" class="text-sage text-decoration-none">Adatvédelem</a>
       &middot; <a href="terms.html" class="text-sage text-decoration-none">ÁSZF</a>
@@ -155,7 +155,7 @@
   <script type="module">
     import { auth, onAuthStateChanged } from './js/firebase-config.js';
     import { getUpcomingClasses, getClassTypes, getInstructorPhoto } from './js/classes.js';
-    import { bookClass, getUserBookingForClass, cancelBooking } from './js/bookings.js';
+    import { bookClass, getUserBookings, getUserBookingForClass, cancelBooking } from './js/bookings.js';
     import { joinWaitlist, leaveWaitlist, getUserWaitlistEntries, checkWaitlistPromotions, watchWaitlistedClasses } from './js/waitlist.js';
     import { initNavbar, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
 
@@ -275,13 +275,26 @@
       const grouped = {};
       filtered.forEach(c => { (grouped[c.date] ??= []).push(c); });
 
-      // A felhasználó várólistás bejegyzései egyetlen lekérdezéssel
+      // A felhasználó foglalásai és várólistás bejegyzései egy-egy
+      // lekérdezéssel, párhuzamosan (nem óránként külön, egymás után).
+      const bookingByClass = new Map();
       const waitlistByClass = new Map();
       if (currentUser) {
-        try {
-          const entries = await getUserWaitlistEntries(currentUser.uid);
-          entries.forEach(e => waitlistByClass.set(e.classId, e));
-        } catch (e) { /* várólista betöltése sikertelen: a feliratkozás gomb látszik */ }
+        const uid = currentUser.uid;
+        const [bookingsRes, waitlistRes] = await Promise.allSettled([
+          getUserBookings(uid),
+          getUserWaitlistEntries(uid)
+        ]);
+        if (bookingsRes.status === 'fulfilled') {
+          bookingsRes.value.forEach(b => bookingByClass.set(b.classId, b));
+        } else {
+          // Tartalék: óránkénti lekérdezés, de párhuzamosan
+          const found = await Promise.all(filtered.map(c => getUserBookingForClass(uid, c.id).catch(() => null)));
+          found.forEach((b, i) => { if (b) bookingByClass.set(filtered[i].id, b); });
+        }
+        if (waitlistRes.status === 'fulfilled') {
+          waitlistRes.value.forEach(e => waitlistByClass.set(e.classId, e));
+        } // ha a várólista nem töltődik be, a feliratkozás gomb látszik
       }
 
       let html = '';
@@ -291,8 +304,7 @@
           const isFull = cls.currentBookings >= cls.maxCapacity;
           const free = cls.maxCapacity - cls.currentBookings;
           const end = getEndTime(cls.startTime, cls.duration);
-          let userBooking = null;
-          if (currentUser) userBooking = await getUserBookingForClass(currentUser.uid, cls.id);
+          const userBooking = currentUser ? (bookingByClass.get(cls.id) || null) : null;
 
           let statusHtml, statusClass;
           if (isFull) { statusHtml = 'Minden hely betelt!'; statusClass = 'text-danger'; }

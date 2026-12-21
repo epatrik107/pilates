@@ -73,8 +73,11 @@ if (appCheckConfig.recaptchaSiteKey) {
 }
 
 const auth = getAuth(app);
+// A Firestore maga dönt: a gyorsabb streaming kapcsolatot használja, és csak
+// akkor vált long pollingra, ha a hálózat (proxy, víruskereső) azt nem engedi.
+// A kényszerített long polling minden lekérdezést több HTTP-kérésre bontott.
 const db   = initializeFirestore(app, {
-  experimentalForceLongPolling: true,
+  experimentalAutoDetectLongPolling: true,
 });
 const functions = getFunctions(app, 'europe-west1');
 
