@@ -399,3 +399,6 @@ a.text-sage:hover { color: var(--sage-700); }
 
 [data-theme="dark"] .hero-gradient { background: linear-gradient(135deg, #1a1510 0%, #2a2018 50%, #121010 100%); }
 [data-theme="dark"] .border-white { border-color: #3d3020 !important; }
+
+/* Lábléc linkek: aláhúzva, hogy ne csak a színük különböztesse meg őket */
+footer a { text-decoration: underline; text-underline-offset: 3px; }

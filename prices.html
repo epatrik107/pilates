@@ -30,7 +30,7 @@
       <a class="navbar-brand" href="index.html">
         <img src="img/logo.svg" alt="Balance Studio" height="42">
       </a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Menü">
         <span class="navbar-toggler-icon"></span>
       </button>
       <div class="collapse navbar-collapse" id="mainNav">
@@ -63,10 +63,10 @@
 
   <footer class="border-top py-4 mt-5">
     <div class="container text-center text-muted small">
-      <div class="mb-1">Balance Studio &middot; 2500 Esztergom, Batthyány Lajos u. 11. &middot; <a href="tel:+36206658466" class="text-sage text-decoration-none">+36 20 665 8466</a></div>
+      <div class="mb-1">Balance Studio &middot; 2500 Esztergom, Batthyány Lajos u. 11. &middot; <a href="tel:+36206658466" class="text-sage">+36 20 665 8466</a></div>
       &copy; 2026 &middot; Minden jog fenntartva
-      &middot; <a href="privacy.html" class="text-sage text-decoration-none">Adatvédelem</a>
-      &middot; <a href="terms.html" class="text-sage text-decoration-none">ÁSZF</a>
+      &middot; <a href="privacy.html" class="text-sage">Adatvédelem</a>
+      &middot; <a href="terms.html" class="text-sage">ÁSZF</a>
     </div>
   </footer>
 
@@ -113,7 +113,8 @@
       }
 
     } catch (err) {
-      container.innerHTML = `<div class="text-center py-5 text-danger"><p class="fw-medium">Hiba az árlista betöltése során</p><p class="small">${escapeHtml(err.message)}</p></div>`;
+      console.error('Árlista betöltése sikertelen:', err);
+      container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)"><p class="fw-medium mb-1">Az árlistát most nem sikerült betölteni.</p><p class="small mb-0">Frissítsd az oldalt, vagy kérdezz bátran telefonon: <a href="tel:+36206658466" style="color:inherit">+36 20 665 8466</a></p></div>`;
     }
   </script>
   <script>

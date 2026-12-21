@@ -80,7 +80,7 @@
       <a class="navbar-brand" href="index.html">
         <img src="img/logo.svg" alt="Balance Studio" height="42">
       </a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Menü">
         <span class="navbar-toggler-icon"></span>
       </button>
       <div class="collapse navbar-collapse" id="mainNav">
@@ -99,11 +99,13 @@
       <div class="card-body">
         <div class="row g-2 mb-2">
           <div class="col-sm-6">
+            <label for="filter-instructor" class="visually-hidden">Oktató</label>
             <select id="filter-instructor" class="form-select">
               <option value="all">Oktatók kiválasztása</option>
             </select>
           </div>
           <div class="col-sm-6">
+            <label for="filter-type" class="visually-hidden">Foglalkozás</label>
             <select id="filter-type" class="form-select">
               <option value="all">Foglalkozások kiválasztása</option>
             </select>
@@ -136,18 +138,19 @@
     <section class="text-center text-muted small mt-5 mx-auto" style="max-width:44rem">
       <h2 class="h6 fw-semibold mb-2" style="color:var(--sage-700)">Pilates Esztergomban</h2>
       <p class="mb-0">
-        A Balance Studióban talaj pilates, kezdő talaj pilates, Hot Pilates, Booty &amp; Abs és stretching órák várnak
+        A Balance Studióban talaj pilates, kezdő talaj pilates, <a href="hot-pilates.html" style="color:var(--sage-700)">Hot Pilates</a>, Booty &amp; Abs és stretching órák várnak
         kis csoportban, Esztergom belvárosában. Kezdőket és haladókat is szeretettel várunk.
+        Először jössz? <a href="faq.html#elso-alkalom" style="color:var(--sage-700)">Itt minden tudnivalót megtalálsz.</a>
       </p>
     </section>
   </main>
 
   <footer class="border-top py-4 mt-5">
     <div class="container text-center text-muted small">
-      <div class="mb-1">Balance Studio &middot; 2500 Esztergom, Batthyány Lajos u. 11. &middot; <a href="tel:+36206658466" class="text-sage text-decoration-none">+36 20 665 8466</a></div>
+      <div class="mb-1">Balance Studio &middot; 2500 Esztergom, Batthyány Lajos u. 11. &middot; <a href="tel:+36206658466" class="text-sage">+36 20 665 8466</a></div>
       &copy; 2026 &middot; Minden jog fenntartva
-      &middot; <a href="privacy.html" class="text-sage text-decoration-none">Adatvédelem</a>
-      &middot; <a href="terms.html" class="text-sage text-decoration-none">ÁSZF</a>
+      &middot; <a href="privacy.html" class="text-sage">Adatvédelem</a>
+      &middot; <a href="terms.html" class="text-sage">ÁSZF</a>
     </div>
   </footer>
 
@@ -219,7 +222,8 @@
         if (savedDays) { try { const d = JSON.parse(savedDays); dayCheckboxes.forEach(cb => { cb.checked = d.includes(Number(cb.value)); }); } catch {} }
         renderClasses();
       } catch (err) {
-        container.innerHTML = `<div class="text-center py-5 text-danger"><p class="fw-medium">Hiba az órák betöltése során</p><p class="small">${escapeHtml(err.message)}</p></div>`;
+        console.error('Órák betöltése sikertelen:', err);
+        container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)"><p class="fw-medium mb-1">Az órarendet most nem sikerült betölteni.</p><p class="small mb-0">Frissítsd az oldalt, vagy nézd meg az <a href="class-types.html" style="color:inherit">óratípusainkat</a>.</p></div>`;
       }
     }
 
