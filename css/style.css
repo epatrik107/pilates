@@ -2,8 +2,6 @@
    Balance Studio - Custom styles (Bootstrap supplement)
    ═══════════════════════════════════════════════════════════ */
 
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
-
 :root {
   --sage-50:  #fdf9f5;
   --sage-100: #f5ece0;

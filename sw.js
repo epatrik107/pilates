@@ -1,9 +1,12 @@
-const CACHE_NAME = 'balance-v33';
+const CACHE_NAME = 'balance-v34';
 const STATIC_ASSETS = [
   'index.html',
   'about.html',
   'bookings.html',
   'prices.html',
+  'class-types.html',
+  'hot-pilates.html',
+  'faq.html',
   'login.html',
   'register.html',
   'profile.html',
@@ -20,6 +23,8 @@ const STATIC_ASSETS = [
   'js/passes.js',
   'js/export.js',
   'js/google-calendar.js',
+  'js/theme.js',
+  'img/logo.svg',
   'img/szonja.png',
   'manifest.json'
 ];
