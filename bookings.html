@@ -112,8 +112,8 @@
         'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Balance Studio//HU','CALSCALE:GREGORIAN','METHOD:REQUEST',
         'BEGIN:VEVENT',`UID:${uid}`,
         `DTSTART;TZID=Europe/Budapest:${startDt}`,`DTEND;TZID=Europe/Budapest:${endDt}`,
-        `SUMMARY:${escapeICSText(b.classTitle)} \u2013 Balance Studio`,
-        `DESCRIPTION:${escapeICSText(`Pilates \u00f3ra \u2013 Balance Studio${b.instructorName ? ` (Oktat\u00f3: ${b.instructorName})` : ''}`)}`,
+        `SUMMARY:${escapeICSText(b.classTitle)} (Balance Studio)`,
+        `DESCRIPTION:${escapeICSText(`Pilates \u00f3ra, Balance Studio${b.instructorName ? ` (Oktat\u00f3: ${b.instructorName})` : ''}`)}`,
         b.classLocation ? `LOCATION:${escapeICSText(b.classLocation)}` : '',
         'URL:https://balance-studio.hu/bookings.html','STATUS:CONFIRMED',
         'END:VEVENT','END:VCALENDAR'

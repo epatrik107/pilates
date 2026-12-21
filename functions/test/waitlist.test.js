@@ -157,7 +157,7 @@ test('waitlist trigger emails every eligible waitlisted user and marks only them
   assert.equal(calls[0].url, 'https://api.resend.com/emails/batch');
   const emails = calls[0].body;
   assert.deepEqual(emails.map((email) => email.to).sort(), ['u-1@example.com', 'u-2@example.com']);
-  assert.match(emails[0].subject, /^Felszabadult egy hely – Reformer <b>Pilates<\/b> \(2999\. június 30\. 18:00\)$/);
+  assert.match(emails[0].subject, /^Felszabadult egy hely: Reformer <b>Pilates<\/b> \(2999\. június 30\. 18:00\)$/);
   const annaEmail = emails.find((email) => email.to === 'u-1@example.com');
   assert.match(annaEmail.html, /Kedves <strong>&lt;Anna&gt;<\/strong>/);
   assert.match(annaEmail.html, /Reformer &lt;b&gt;Pilates&lt;\/b&gt;/);

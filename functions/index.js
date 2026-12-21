@@ -1,10 +1,10 @@
 // ============================================================
-//  BALANCE STUDIO – Firebase Cloud Functions
+//  BALANCE STUDIO: Firebase Cloud Functions
 //
-//  1. onBookingCreated  – foglalás visszaigazoló email
-//  2. sendDailyReminders – 24 órás emlékeztető (naponta 08:00)
-//  3. sendBirthdayEmails – születésnapi email (naponta 09:00)
-//  4. notifyWaitlistOnSpotFreed – email a várólistásoknak,
+//  1. onBookingCreated  - foglalás visszaigazoló email
+//  2. sendDailyReminders - 24 órás emlékeztető (naponta 08:00)
+//  3. sendBirthdayEmails - születésnapi email (naponta 09:00)
+//  4. notifyWaitlistOnSpotFreed - email a várólistásoknak,
 //     ha egy betelt órán felszabadul egy hely
 //
 //  Deploy:
@@ -129,7 +129,7 @@ function toDateOrNull(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-// entries: [{ ref, data }] – egy óra várólista-bejegyzései.
+// entries: [{ ref, data }]: egy óra várólista-bejegyzései.
 // Kiszűri a hibás email címeket, a már foglalókat, a duplikált
 // felhasználókat és a nemrég értesítetteket; feliratkozási sorrendben ad vissza.
 function selectWaitlistRecipients(entries, bookedUserIds, now = new Date()) {
@@ -214,7 +214,7 @@ function buildICS({ classTitle, classDate, classStartTime, classDuration, classL
   const endDt   = `${endDate.getFullYear()}${pad(endDate.getMonth()+1)}${pad(endDate.getDate())}T${pad(endDate.getHours())}${pad(endDate.getMinutes())}00`;
 
   const uid = `booking-${classDate}-${Date.now()}@balance-studio.hu`;
-  const desc = `${classTitle} Pilates óra – Balance Studio${instructorName ? ` (Oktató: ${instructorName})` : ''}`;
+  const desc = `${classTitle} Pilates óra, Balance Studio${instructorName ? ` (Oktató: ${instructorName})` : ''}`;
 
   return [
     'BEGIN:VCALENDAR',
@@ -226,7 +226,7 @@ function buildICS({ classTitle, classDate, classStartTime, classDuration, classL
     `UID:${uid}`,
     `DTSTART;TZID=Europe/Budapest:${startDt}`,
     `DTEND;TZID=Europe/Budapest:${endDt}`,
-    `SUMMARY:${icsEscape(classTitle)} – Balance Studio`,
+    `SUMMARY:${icsEscape(classTitle)} (Balance Studio)`,
     `DESCRIPTION:${icsEscape(desc)}`,
     ...(classLocation ? [`LOCATION:${icsEscape(classLocation)}`] : []),
     `URL:${SITE_URL}/bookings.html`,
@@ -247,10 +247,10 @@ function googleCalendarUrl({ classTitle, classDate, classStartTime, classDuratio
   const end = `${endDate.getFullYear()}${pad(endDate.getMonth()+1)}${pad(endDate.getDate())}T${pad(endDate.getHours())}${pad(endDate.getMinutes())}00`;
   const params = new URLSearchParams({
     action:   'TEMPLATE',
-    text:     `${classTitle} – Balance Studio`,
+    text:     `${classTitle} (Balance Studio)`,
     dates:    `${start}/${end}`,
     details:  `Pilates óra a Balance Studioban${instructorName ? `. Oktató: ${instructorName}` : ''}`,
-    location: classLocation || '2500 Esztergom, Batthyány Lajos u. 13.',
+    location: classLocation || '2500 Esztergom, Batthyány Lajos u. 11.',
     ctz:      'Europe/Budapest'
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -783,7 +783,7 @@ exports.onBookingCreated = onDocumentCreated(
       await sendEmail({
         apiKey:   RESEND_API_KEY.value(),
         to:       userEmail,
-        subject:  `Foglalás visszaigazolva – ${singleLineText(classTitle)} (${dateStr} ${singleLineText(classStartTime)})`,
+        subject:  `Foglalás visszaigazolva: ${singleLineText(classTitle)} (${dateStr} ${singleLineText(classStartTime)})`,
         html:     bookingConfirmationHtml({ userName, classTitle, classDate, dateStr, classStartTime, classDuration, classLocation, instructorName }),
         attachments: [{
           filename: 'Balance-Studio-foglalás.ics',
@@ -799,7 +799,7 @@ exports.onBookingCreated = onDocumentCreated(
       await sendEmail({
         apiKey:   RESEND_API_KEY.value(),
         to:       ADMIN_EMAIL,
-        subject:  `Új foglalás: ${singleLineText(userName)} – ${singleLineText(classTitle)} (${dateStr})`,
+        subject:  `Új foglalás: ${singleLineText(userName)}, ${singleLineText(classTitle)} (${dateStr})`,
         html:     adminBookingNotificationHtml({ ...data, dateStr })
       });
       console.log(`Booking admin notification sent to ${ADMIN_EMAIL}`);
@@ -829,7 +829,7 @@ exports.onBookingDeleted = onDocumentDeleted(
       await sendEmail({
         apiKey:   RESEND_API_KEY.value(),
         to:       userEmail,
-        subject:  `Foglalás lemondva – ${singleLineText(classTitle)} (${dateStr})`,
+        subject:  `Foglalás lemondva: ${singleLineText(classTitle)} (${dateStr})`,
         html:     cancellationHtml({ userName, classTitle, classDate, dateStr, classStartTime, classDuration, classLocation, instructorName })
       });
       console.log(`Cancellation confirmation sent to ${userEmail}`);
@@ -841,7 +841,7 @@ exports.onBookingDeleted = onDocumentDeleted(
       await sendEmail({
         apiKey:   RESEND_API_KEY.value(),
         to:       ADMIN_EMAIL,
-        subject:  `Lemondás: ${singleLineText(userName)} – ${singleLineText(classTitle)} (${dateStr})`,
+        subject:  `Lemondás: ${singleLineText(userName)}, ${singleLineText(classTitle)} (${dateStr})`,
         html:     adminBookingNotificationHtml({ ...data, dateStr }, true)
       });
       console.log(`Cancellation admin notification sent to ${ADMIN_EMAIL}`);
@@ -895,7 +895,7 @@ exports.notifyWaitlistOnSpotFreed = onDocumentUpdated(
       classLocation:  after.location || '',
       instructorName: after.instructorName || ''
     };
-    const subject = `Felszabadult egy hely – ${singleLineText(details.classTitle)} (${details.dateStr} ${singleLineText(details.classStartTime)})`;
+    const subject = `Felszabadult egy hely: ${singleLineText(details.classTitle)} (${details.dateStr} ${singleLineText(details.classStartTime)})`;
 
     for (let i = 0; i < recipients.length; i += RESEND_BATCH_SIZE) {
       const chunk = recipients.slice(i, i + RESEND_BATCH_SIZE);
@@ -953,7 +953,7 @@ exports.sendDailyReminders = onSchedule(
         await sendEmail({
           apiKey:  RESEND_API_KEY.value(),
           to:      d.userEmail,
-          subject: `Emlékeztető – holnap ${singleLineText(d.classStartTime)}: ${singleLineText(d.classTitle)}`,
+          subject: `Emlékeztető: ${singleLineText(d.classTitle)}, holnap ${singleLineText(d.classStartTime)}`,
           html:    reminderHtml({
             userName:       d.userName,
             classTitle:     d.classTitle,
@@ -1002,7 +1002,7 @@ exports.sendBirthdayEmails = onSchedule(
         await sendEmail({
           apiKey:  RESEND_API_KEY.value(),
           to:      data.email,
-          subject: 'Boldog születésnapot! 🎂 Ajándék vár rád – Balance Studio',
+          subject: 'Boldog születésnapot! 🎂 Ajándék vár rád a Balance Studióban',
           html:    birthdayHtml({ userName: data.name })
         });
 

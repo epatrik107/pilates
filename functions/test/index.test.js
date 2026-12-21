@@ -83,7 +83,7 @@ test('calendar helpers format Hungarian dates, escape ICS fields and roll durati
   });
   assert.match(ics, /DTSTART;TZID=Europe\/Budapest:20260630T233000/);
   assert.match(ics, /DTEND;TZID=Europe\/Budapest:20260701T010000/);
-  assert.ok(ics.includes('SUMMARY:Reformer\\, Pro\\; A\\nB\\\\C – Balance Studio'));
+  assert.ok(ics.includes('SUMMARY:Reformer\\, Pro\\; A\\nB\\\\C (Balance Studio)'));
   assert.ok(ics.includes('LOCATION:Stúdió\\, 1'));
 
   const calendarUrl = new URL(__test.googleCalendarUrl({
@@ -95,6 +95,8 @@ test('calendar helpers format Hungarian dates, escape ICS fields and roll durati
   }));
   assert.equal(calendarUrl.origin, 'https://calendar.google.com');
   assert.equal(calendarUrl.searchParams.get('dates'), '20260630T091500/20260630T100000');
+  assert.equal(calendarUrl.searchParams.get('text'), 'Talaj Pilates (Balance Studio)');
+  assert.equal(calendarUrl.searchParams.get('location'), '2500 Esztergom, Batthyány Lajos u. 11.');
   assert.equal(calendarUrl.searchParams.get('ctz'), 'Europe/Budapest');
 });
 
