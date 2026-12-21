@@ -198,6 +198,52 @@
       </div>
     </div>
 
+    <!-- Instagram tiles on the homepage -->
+    <div class="card border shadow-sm mb-4">
+      <div class="card-body p-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h2 class="h6 fw-semibold mb-0 d-flex align-items-center gap-2" style="color:var(--sage-700)">
+            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+            Instagram-csempék a főoldalon
+          </h2>
+          <button type="button" id="toggle-instagram" class="btn btn-sm btn-sage-outline">Szerkesztés</button>
+        </div>
+
+        <div id="instagram-preview">
+          <span class="text-muted small">Betöltés...</span>
+        </div>
+
+        <div id="instagram-editor" class="hidden mt-3">
+          <p class="small text-muted mb-3">A főoldalon 3 vagy 6 csempe látszik, mert telefonon 3 fér el egy sorban. 3-nál kevesebb csempénél a rész rejtve marad. A képet az oldal 4:5 arányúra vágja középről, ahogy az Instagram rácsa is.</p>
+          <div id="instagram-items-list" class="mb-3"></div>
+
+          <div id="instagram-add-box" class="bg-sage-light rounded-3 p-3 border border-sage">
+            <p class="small fw-semibold mb-2" style="color:var(--sage-700)">Új csempe hozzáadása</p>
+            <form id="add-instagram-form" class="row g-2 align-items-end">
+              <div class="col-12 col-sm-6">
+                <label class="form-label small mb-1" for="ig-new-link">A poszt linkje</label>
+                <input type="text" id="ig-new-link" class="form-control form-control-sm" inputmode="url" autocomplete="off" placeholder="https://www.instagram.com/p/..." />
+              </div>
+              <div class="col-12 col-sm-6">
+                <label class="form-label small mb-1" for="ig-new-image">Kép</label>
+                <input type="file" id="ig-new-image" class="form-control form-control-sm" accept="image/*" required />
+              </div>
+              <div class="col-12">
+                <label class="form-label small mb-1" for="ig-new-alt">Rövid leírás (nem kötelező, a képernyőolvasóknak)</label>
+                <input type="text" id="ig-new-alt" class="form-control form-control-sm" maxlength="150" placeholder="pl. Hot Pilates óra a stúdióban" />
+              </div>
+              <div class="col-12 d-flex align-items-center gap-2">
+                <img id="ig-new-preview" class="ig-admin-thumb" alt="A kiválasztott kép előnézete" hidden />
+                <span class="small text-muted">Ha a link üres, a csempe az Instagram-profilra visz.</span>
+                <button type="submit" class="btn btn-sm btn-sage ms-auto">Hozzáadás</button>
+              </div>
+            </form>
+          </div>
+          <p id="instagram-full-note" class="small text-muted mb-0" hidden>Megvan mind a 6 csempe. Új poszthoz cseréld ki egy csempe képét a ceruzával, vagy törölj egyet.</p>
+        </div>
+      </div>
+    </div>
+
     <!-- Classes list -->
     <div id="admin-classes">
       <!-- Loading... -->
@@ -503,7 +549,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module">
     import { initNavbar, requireAdmin, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
-    import { createClass, updateClass, deleteClass, getAllClasses, getUpcomingClasses, getClassTypes, saveClassTypes, cloneWeekClasses, createRecurringClasses, saveInstructorPhoto, getInstructorPhoto, getPricing, savePricing, restoreClass } from './js/classes.js';
+    import { createClass, updateClass, deleteClass, getAllClasses, getUpcomingClasses, getClassTypes, saveClassTypes, cloneWeekClasses, createRecurringClasses, saveInstructorPhoto, getInstructorPhoto, getPricing, savePricing, restoreClass, getInstagramTiles, saveInstagramTiles } from './js/classes.js';
     import { getBookingsForClass, setAttendance, getAllBookings, cancelBooking, adminBookClass } from './js/bookings.js';
     import { getWaitlistForClass } from './js/waitlist.js';
     import { exportBookingsCSV, exportUsersCSV } from './js/export.js';
@@ -1492,6 +1538,298 @@
       renderPricingPreview();
       renderPricingEditor();
       showToast(`„${title}" hozzáadva az árlistához!`, 'success');
+    });
+
+    // ── Instagram tiles on the homepage ─────────────────
+    // settings/instagram.tiles: [{ link, image (4:5 data URL), alt }]
+    const IG_MAX_TILES = 6;
+    const IG_W = 400, IG_H = 500;
+    const IG_MAX_IMAGE_CHARS = 140000;   // ~100 KB a kép, így 6 csempe is bőven belefér egy dokumentumba
+    const IG_MAX_DOC_CHARS   = 950000;   // a Firestore-dokumentum korlátja 1 MiB
+    let igTiles = [];
+    let igLoaded = false;
+    let editingIgIndex = -1;
+    const igPreview   = document.getElementById('instagram-preview');
+    const igEditor    = document.getElementById('instagram-editor');
+    const igItemsList = document.getElementById('instagram-items-list');
+    const igAddForm   = document.getElementById('add-instagram-form');
+    const igNewImage  = document.getElementById('ig-new-image');
+    const igNewPreview = document.getElementById('ig-new-preview');
+    let igNewImageData = '';
+
+    async function loadInstagramAdmin() {
+      try {
+        igTiles = await getInstagramTiles();
+        igLoaded = true;
+      } catch (err) {
+        igLoaded = false;
+        igPreview.innerHTML = `<span class="text-danger small">Nem sikerült betölteni a csempéket: ${escapeHtml(err.message)}. Frissítsd az oldalt.</span>`;
+        document.getElementById('toggle-instagram').disabled = true;
+        return;
+      }
+      renderIgPreview();
+    }
+    loadInstagramAdmin();
+
+    document.getElementById('toggle-instagram').addEventListener('click', () => {
+      if (!igLoaded) return;
+      igEditor.classList.toggle('hidden');
+      editingIgIndex = -1;
+      if (!igEditor.classList.contains('hidden')) renderIgEditor();
+    });
+
+    // Instagram-link egységesítése: https://www.instagram.com/..., követőkód (?igsh=...) nélkül.
+    // Üres linkre '' (a csempe a profilra visz), nem Instagram-linkre null.
+    function normalizeIgLink(raw) {
+      let str = (raw || '').trim();
+      if (!str) return '';
+      if (!/^https?:\/\//i.test(str)) str = 'https://' + str;
+      let u;
+      try { u = new URL(str); } catch { return null; }
+      if (!/(^|\.)instagram\.com$/i.test(u.hostname)) return null;
+      u.protocol = 'https:'; u.hostname = 'www.instagram.com'; u.search = ''; u.hash = '';
+      return u.href;
+    }
+
+    function igLinkLabel(link) {
+      if (!link) return 'Instagram-profil';
+      try { return new URL(link).pathname; } catch { return link; }
+    }
+
+    function igVisibleCount(n) { return n >= 6 ? 6 : n >= 3 ? 3 : 0; }
+
+    function loadImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('A kép nem olvasható. Mentsd el JPG-ként, és próbáld újra.')); };
+        img.src = url;
+      });
+    }
+
+    // Középre vágás 4:5-re, 400×500 px, WebP (ha a böngésző nem tud WebP-t menteni, JPG).
+    async function makeIgTileImage(file) {
+      if (!file || !file.type.startsWith('image/')) throw new Error('Csak képfájl tölthető fel.');
+      const img = await loadImageFile(file);
+      const target = IG_W / IG_H;
+      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+      if (sw / sh > target) { const w = Math.round(sh * target); sx = Math.round((sw - w) / 2); sw = w; }
+      else { const h = Math.round(sw / target); sy = Math.round((sh - h) / 2); sh = h; }
+      const canvas = document.createElement('canvas');
+      canvas.width = IG_W; canvas.height = IG_H;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, IG_W, IG_H);
+      const type = canvas.toDataURL('image/webp', 0.8).startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+      for (const q of [0.82, 0.72, 0.6, 0.5]) {
+        const dataURL = canvas.toDataURL(type, q);
+        if (dataURL.length <= IG_MAX_IMAGE_CHARS) return dataURL;
+      }
+      throw new Error('A kép tömörítés után is túl nagy maradt.');
+    }
+
+    async function saveIgTiles(next) {
+      const size = next.reduce((sum, t) => sum + (t.image?.length || 0) + (t.link?.length || 0) + (t.alt?.length || 0), 0);
+      if (size > IG_MAX_DOC_CHARS) throw new Error('A csempék együtt túl nagyok. Próbálj egyszerűbb képet.');
+      await saveInstagramTiles(next);
+      igTiles = next;
+    }
+
+    function renderIgPreview() {
+      const n = igTiles.length;
+      if (!n) {
+        igPreview.innerHTML = '<span class="text-muted small">Még nincs csempe. A főoldalon a rész rejtve van.</span>';
+        return;
+      }
+      const visible = igVisibleCount(n);
+      const status = visible === 0
+        ? `${n} csempe. A főoldalon még nem látszik: legalább 3 kell.`
+        : visible === n
+          ? `${n} csempe, mind látszik a főoldalon.`
+          : `${n} csempe. A főoldalon az első ${visible} látszik.`;
+      igPreview.innerHTML = `
+        <div class="d-flex flex-wrap gap-2 mb-2">${igTiles.map((t, i) => `<img src="${escapeHtml(t.image)}" class="ig-admin-thumb" style="${i >= visible ? 'opacity:.4' : ''}" alt="">`).join('')}</div>
+        <span class="text-muted small">${status}</span>`;
+    }
+
+    function igEditFormHtml(tile, i) {
+      return `
+        <form class="ig-edit-form row g-2 mx-0 mb-2 p-3 rounded-3 border border-sage bg-sage-light" data-index="${i}">
+          <div class="col-12 d-flex align-items-center gap-3">
+            <img src="${escapeHtml(tile.image)}" class="ig-admin-thumb ig-edit-preview" alt="A csempe képe">
+            <div class="flex-grow-1 min-w-0">
+              <label class="form-label small mb-1" for="ige-image">Kép cseréje (nem kötelező)</label>
+              <input type="file" id="ige-image" name="image" class="form-control form-control-sm" accept="image/*" />
+            </div>
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="form-label small mb-1" for="ige-link">A poszt linkje</label>
+            <input type="text" id="ige-link" name="link" class="form-control form-control-sm" inputmode="url" autocomplete="off" value="${escapeHtml(tile.link || '')}" placeholder="https://www.instagram.com/p/..." />
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="form-label small mb-1" for="ige-alt">Rövid leírás (nem kötelező)</label>
+            <input type="text" id="ige-alt" name="alt" class="form-control form-control-sm" maxlength="150" value="${escapeHtml(tile.alt || '')}" />
+          </div>
+          <div class="col-12 d-flex gap-2 justify-content-end">
+            <button type="button" class="ig-cancel-btn btn btn-sm btn-sage-outline">Mégse</button>
+            <button type="submit" class="btn btn-sm btn-sage">Mentés</button>
+          </div>
+        </form>`;
+    }
+
+    function renderIgEditor() {
+      const full = igTiles.length >= IG_MAX_TILES;
+      document.getElementById('instagram-add-box').hidden = full;
+      document.getElementById('instagram-full-note').hidden = !full;
+
+      if (!igTiles.length) {
+        igItemsList.innerHTML = '<p class="text-muted small">Még nincs csempe. Adj hozzá az alábbi űrlappal!</p>';
+        return;
+      }
+      const visible = igVisibleCount(igTiles.length);
+      igItemsList.innerHTML = igTiles.map((t, i) => i === editingIgIndex ? igEditFormHtml(t, i) : `
+        <div class="d-flex align-items-center gap-2 mb-2 p-2 bg-light rounded-3">
+          <img src="${escapeHtml(t.image)}" class="ig-admin-thumb" alt="">
+          <div class="flex-grow-1 min-w-0">
+            <div class="small fw-semibold text-truncate">${i + 1}. ${t.link ? `<a href="${escapeHtml(t.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--sage-700)">${escapeHtml(igLinkLabel(t.link))}</a>` : escapeHtml(igLinkLabel(t.link))}</div>
+            ${t.alt ? `<div class="text-muted text-truncate" style="font-size:0.75rem">${escapeHtml(t.alt)}</div>` : ''}
+            ${i >= visible ? '<div class="text-muted" style="font-size:0.72rem">Most nem látszik a főoldalon</div>' : ''}
+          </div>
+          <div class="d-flex gap-1 flex-shrink-0">
+            ${i > 0 ? `<button type="button" class="ig-move-btn btn btn-sm btn-link text-muted p-0" data-index="${i}" data-dir="-1" title="Előrébb" aria-label="Előrébb">&#9650;</button>` : ''}
+            ${i < igTiles.length - 1 ? `<button type="button" class="ig-move-btn btn btn-sm btn-link text-muted p-0" data-index="${i}" data-dir="1" title="Hátrébb" aria-label="Hátrébb">&#9660;</button>` : ''}
+            <button type="button" class="ig-edit-btn btn btn-sm btn-link p-0" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="Szerkesztés">${PENCIL_ICON}</button>
+            <button type="button" class="ig-del-btn btn btn-sm btn-link text-danger p-0" data-index="${i}" title="Törlés" aria-label="Törlés">
+              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      igItemsList.querySelectorAll('.ig-del-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = parseInt(btn.dataset.index);
+          if (!await showConfirm(`Biztosan törlöd a(z) ${idx + 1}. csempét?`)) return;
+          editingIgIndex = -1;
+          try {
+            await saveIgTiles(igTiles.filter((_, i) => i !== idx));
+            showToast('Csempe törölve.', 'info');
+          } catch (err) { showToast('Törlés sikertelen: ' + err.message, 'error'); }
+          renderIgPreview();
+          renderIgEditor();
+        });
+      });
+
+      igItemsList.querySelectorAll('.ig-move-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = parseInt(btn.dataset.index);
+          const target = idx + parseInt(btn.dataset.dir);
+          if (target < 0 || target >= igTiles.length) return;
+          editingIgIndex = -1;
+          const next = [...igTiles];
+          [next[idx], next[target]] = [next[target], next[idx]];
+          try { await saveIgTiles(next); }
+          catch (err) { showToast('Mentés sikertelen: ' + err.message, 'error'); }
+          renderIgPreview();
+          renderIgEditor();
+        });
+      });
+
+      igItemsList.querySelectorAll('.ig-edit-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingIgIndex = parseInt(btn.dataset.index);
+          renderIgEditor();
+          igItemsList.querySelector('.ig-edit-form [name="link"]')?.focus();
+        });
+      });
+
+      const editForm = igItemsList.querySelector('.ig-edit-form');
+      if (editForm) {
+        let replacedImage = '';
+        editForm.querySelector('.ig-cancel-btn').addEventListener('click', () => {
+          editingIgIndex = -1;
+          renderIgEditor();
+        });
+        editForm.elements.namedItem('image').addEventListener('change', async (e) => {
+          replacedImage = '';
+          const file = e.target.files[0];
+          if (!file) return;
+          try {
+            replacedImage = await makeIgTileImage(file);
+            editForm.querySelector('.ig-edit-preview').src = replacedImage;
+          } catch (err) {
+            e.target.value = '';
+            showToast(err.message, 'error');
+          }
+        });
+        editForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const idx = parseInt(editForm.dataset.index);
+          const link = normalizeIgLink(editForm.elements.namedItem('link').value);
+          if (link === null) { showToast('Instagram-linket adj meg (instagram.com/...), vagy hagyd üresen.', 'error'); return; }
+          const next = [...igTiles];
+          next[idx] = {
+            ...igTiles[idx],
+            link,
+            alt: editForm.elements.namedItem('alt').value.trim(),
+            ...(replacedImage ? { image: replacedImage } : {})
+          };
+          const saveBtn = editForm.querySelector('[type="submit"]');
+          saveBtn.disabled = true;
+          try {
+            await saveIgTiles(next);
+            editingIgIndex = -1;
+            renderIgPreview();
+            renderIgEditor();
+            showToast(`A(z) ${idx + 1}. csempe mentve.`, 'success');
+          } catch (err) {
+            saveBtn.disabled = false;
+            showToast('Mentés sikertelen: ' + err.message, 'error');
+          }
+        });
+      }
+    }
+
+    igNewImage.addEventListener('change', async () => {
+      igNewImageData = '';
+      igNewPreview.hidden = true;
+      const file = igNewImage.files[0];
+      if (!file) return;
+      try {
+        igNewImageData = await makeIgTileImage(file);
+        igNewPreview.src = igNewImageData;
+        igNewPreview.hidden = false;
+      } catch (err) {
+        igNewImage.value = '';
+        showToast(err.message, 'error');
+      }
+    });
+
+    igAddForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!igLoaded) return;
+      if (igTiles.length >= IG_MAX_TILES) { showToast('Legfeljebb 6 csempe lehet.', 'error'); return; }
+      if (!igNewImageData) { showToast('Válassz egy képet!', 'error'); return; }
+      const link = normalizeIgLink(document.getElementById('ig-new-link').value);
+      if (link === null) { showToast('Instagram-linket adj meg (instagram.com/...), vagy hagyd üresen.', 'error'); return; }
+      const tile = { link, image: igNewImageData, alt: document.getElementById('ig-new-alt').value.trim() };
+      const submitBtn = igAddForm.querySelector('[type="submit"]');
+      submitBtn.disabled = true;
+      try {
+        await saveIgTiles([...igTiles, tile]);
+        igAddForm.reset();
+        igNewImageData = '';
+        igNewPreview.hidden = true;
+        editingIgIndex = -1;
+        renderIgPreview();
+        renderIgEditor();
+        showToast('Csempe hozzáadva.', 'success');
+      } catch (err) {
+        showToast('Mentés sikertelen: ' + err.message, 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
     });
 
     // ── Tab switching ──────────────────────────────────────

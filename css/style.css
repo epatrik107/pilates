@@ -424,6 +424,9 @@ footer a { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 576px) { .ig-btn { width: auto; } }
 @media (min-width: 768px) {
   .ig-grid { grid-template-columns: repeat(6, 1fr); gap: .75rem; }
+  .ig-grid--3 { grid-template-columns: repeat(3, 1fr); max-width: 34rem; margin-inline: auto; }
   .ig-tile { border-radius: 14px; }
 }
+/* Admin: Instagram-csempék kis előnézete */
+.ig-admin-thumb { width: 48px; height: 60px; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: var(--sage-100); }
 @media (prefers-reduced-motion: reduce) { .ig-tile img, .ig-tile::after, .ig-tile .ig-hover { transition: none; } }

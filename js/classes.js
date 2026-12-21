@@ -188,6 +188,19 @@ export async function savePricing(items) {
   await setDoc(doc(db, 'settings', 'pricing'), { items });
 }
 
+// ── Instagram tiles on the homepage (stored in public settings) ──
+// tiles: [{ link, image (4:5 data URL), alt }]. Throws on read errors so the
+// admin never saves over tiles it could not load.
+export async function getInstagramTiles() {
+  const snap = await getDoc(doc(db, 'settings', 'instagram'));
+  const tiles = snap.exists() ? snap.data().tiles : null;
+  return Array.isArray(tiles) ? tiles : [];
+}
+
+export async function saveInstagramTiles(tiles) {
+  await setDoc(doc(db, 'settings', 'instagram'), { tiles });
+}
+
 function addDays(dateStr, days) {
   const d = new Date(dateStr + 'T12:00:00');
   d.setDate(d.getDate() + days);
