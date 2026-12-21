@@ -98,7 +98,7 @@ export async function registerUser(name, email, password, birthdayDate) {
     birthdayMonthDay: birthdayDate ? `${bdMonth}-${bdDay}` : null
   };
 
-  // Fire and forget — ensureUserProfile will retry on next page load
+  // Fire and forget: ensureUserProfile will retry on next page load
   setDoc(doc(db, 'users', cred.user.uid), profileData)
     .catch(e => console.warn('Firestore profile write:', e));
 

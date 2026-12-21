@@ -1,7 +1,7 @@
 {
   "name": "Balance Studio",
   "short_name": "Balance",
-  "description": "Online pilates órafoglalás – kis csoportos edzések kezdőtől haladóig",
+  "description": "Online pilates órafoglalás, kis csoportos edzések kezdőtől haladóig",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

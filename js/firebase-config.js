@@ -6,7 +6,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com
 
 // ============================================================
 //  FIREBASE CONFIGURATION
-//  This apiKey is a PUBLIC identifier – it tells the SDK which
+//  This apiKey is a PUBLIC identifier: it tells the SDK which
 //  Firebase project to connect to. Security is enforced by
 //  Firestore Security Rules + App Check, NOT by hiding this key.
 //  NEVER put secret keys (Stripe, SendGrid, etc.) here!

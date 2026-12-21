@@ -26,7 +26,7 @@ export async function joinWaitlist(user, classData) {
     });
   } catch (err) {
     if (err?.code === 'permission-denied') {
-      throw new Error('Most nem lehet feliratkozni a várólistára – lehet, hogy közben felszabadult egy hely. Frissítsd az oldalt!');
+      throw new Error('Most nem lehet feliratkozni a várólistára. Lehet, hogy közben felszabadult egy hely. Frissítsd az oldalt!');
     }
     throw err;
   }

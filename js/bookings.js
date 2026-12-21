@@ -112,7 +112,7 @@ export async function getAllBookings() {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 // ═══════════════════════════════════════════════════════════
-//  ADMIN BOOKING – Book a class on behalf of a user
+//  ADMIN BOOKING: Book a class on behalf of a user
 // ═══════════════════════════════════════════════════════════
 export async function adminBookClass(targetUser, classData) {
   if (!targetUser?.uid || !classData?.id) throw new Error('Hiányzó admin foglalási adat.');
