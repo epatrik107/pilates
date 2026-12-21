@@ -448,14 +448,59 @@ function birthdayHtml({ userName }) {
     </table>
     <table width="100%" cellpadding="0" cellspacing="0">
       <tr><td align="center">
-        <a href="${SITE_URL}/bookings.html"
+        <a href="${SITE_URL}/"
            style="display:inline-block;background:#7d5a3c;color:#fdf8f2;text-decoration:none;
                   font-size:15px;font-weight:600;padding:12px 32px;border-radius:50px;">
           Foglalj most
         </a>
       </td></tr>
     </table>
+    <p style="margin:24px 0 0;font-size:12px;color:#8a6a4f;text-align:center;line-height:1.6;">
+      Nem szeretnél több születésnapi emailt?
+      <a href="${SITE_URL}/profile.html#birthday-section" style="color:#7d5a3c;">A Profil oldalon kikapcsolhatod.</a>
+    </p>
   `);
+}
+
+// ── Születésnapi címzettek kiválasztása ──────────────────────
+// A dátumot mindig budapesti idő szerint számoljuk, nem a szerver (UTC) órájából.
+function budapestDateParts(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(now);
+  const get = (type) => parts.find(p => p.type === type).value;
+  return { year: Number(get('year')), month: get('month'), day: get('day') };
+}
+
+function isLeapYear(year) {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+// A mai napon köszöntendő "MM-DD" értékek. Nem szökőévben február 28-án
+// a február 29-én születetteket is köszöntjük, különben kimaradnának.
+function birthdayMonthDaysFor(now = new Date()) {
+  const { year, month, day } = budapestDateParts(now);
+  const monthDays = [`${month}-${day}`];
+  if (month === '02' && day === '28' && !isLeapYear(year)) monthDays.push('02-29');
+  return monthDays;
+}
+
+// Kinek menjen ma születésnapi email? Kihagyja:
+//  - akinek nincs érvényes email címe,
+//  - aki kikapcsolta a születésnapi emailt (birthdayEmailOptOut),
+//  - akinek ebben az évben már ment,
+//  - akinél a hónap-nap nem egyezik a megadott születési dátummal (manipulált adat).
+function selectBirthdayRecipients(users, currentYear) {
+  return users.filter(({ id, data }) => {
+    if (!data || typeof data.email !== 'string' || !data.email.includes('@')) return false;
+    if (data.birthdayEmailOptOut === true) return false;
+    if (data.lastBirthdayEmailYear === currentYear) return false;
+    if (typeof data.birthdayDate !== 'string' || data.birthdayDate.slice(5) !== data.birthdayMonthDay) {
+      console.warn(`Birthday skipped: inconsistent birthday fields for user ${id}`);
+      return false;
+    }
+    return true;
+  });
 }
 
 // ── 4. Várólista: felszabadult egy hely ──────────────────────
@@ -940,37 +985,33 @@ exports.sendDailyReminders = onSchedule(
 exports.sendBirthdayEmails = onSchedule(
   { schedule: 'every day 09:00', timeZone: 'Europe/Budapest', secrets: [RESEND_API_KEY], region: REGION },
   async () => {
-    const today       = new Date();
-    const month       = String(today.getMonth() + 1).padStart(2, '0');
-    const day         = String(today.getDate()).padStart(2, '0');
-    const monthDay    = `${month}-${day}`;
-    const currentYear = today.getFullYear();
+    const now         = new Date();
+    const monthDays   = birthdayMonthDaysFor(now);
+    const currentYear = budapestDateParts(now).year;
 
-    const snap = await db.collection('users')
-      .where('birthdayMonthDay', '==', monthDay)
-      .get();
+    const snaps = await Promise.all(
+      monthDays.map(monthDay => db.collection('users').where('birthdayMonthDay', '==', monthDay).get())
+    );
+    const users = snaps.flatMap(snap => snap.docs.map(docSnap => ({ id: docSnap.id, ref: docSnap.ref, data: docSnap.data() })));
+    const recipients = selectBirthdayRecipients(users, currentYear);
 
-    console.log(`Birthday check: ${snap.docs.length} users have birthday on ${monthDay}`);
+    console.log(`Birthday check: ${users.length} users have birthday on ${monthDays.join(', ')}, ${recipients.length} to email`);
 
     const results = await Promise.allSettled(
-      snap.docs.map(async (docSnap) => {
-        const d = docSnap.data();
-        if (!d.email) return;
-        if (d.lastBirthdayEmailYear === currentYear) return; // már ment ebben az évben
-
+      recipients.map(async ({ id, ref, data }) => {
         await sendEmail({
           apiKey:  RESEND_API_KEY.value(),
-          to:      d.email,
+          to:      data.email,
           subject: 'Boldog születésnapot! 🎂 Ajándék vár rád – Balance Studio',
-          html:    birthdayHtml({ userName: d.name })
+          html:    birthdayHtml({ userName: data.name })
         });
 
-        await docSnap.ref.update({ lastBirthdayEmailYear: currentYear });
-        console.log(`Birthday email sent to ${d.email}`);
+        await ref.update({ lastBirthdayEmailYear: currentYear });
+        console.log(`Birthday email sent to user ${id}`);
       })
     );
 
     const errors = results.filter(r => r.status === 'rejected');
-    if (errors.length) console.error(`${errors.length} birthday email(s) failed`);
+    if (errors.length) console.error(`${errors.length} birthday email(s) failed`, errors.map(e => e.reason?.message));
   }
 );

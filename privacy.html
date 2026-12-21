@@ -52,7 +52,7 @@
         <div class="card shadow-sm border overflow-hidden">
           <div class="card-body p-4 p-md-5">
 
-            <p class="text-muted small mb-4">Hatályos: 2026. március 29.</p>
+            <p class="text-muted small mb-4">Hatályos: 2026. március 29. &middot; Utolsó módosítás: 2026. december 21.</p>
 
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">1. Az adatkezelő</h2>
             <p class="text-muted lh-lg mb-4">
@@ -66,6 +66,13 @@
               <li><strong>Regisztrációkor:</strong> teljes név, e-mail cím</li>
               <li><strong>Foglaláskor:</strong> a kiválasztott óra és időpont, foglalás időbélyege</li>
               <li><strong>Technikai adatok:</strong> Firebase Authentication által generált felhasználói azonosító (UID)</li>
+              <li><strong>Születési dátum:</strong> regisztrációkor vagy később a Profil oldalon adod meg (egyszer, utólag nem módosítható); a születésnapi e-mailhez használjuk. Azt is tároljuk, melyik évben küldtünk születésnapi e-mailt, és hogy kikapcsoltad-e.</li>
+              <li><strong>Google-fiókkal való belépéskor:</strong> a Google-fiókodhoz tartozó név és e-mail cím</li>
+              <li><strong>Profilkép:</strong> ha a Profil oldalon feltöltesz egyet (nem kötelező)</li>
+              <li><strong>Várólistára feliratkozáskor:</strong> név, e-mail cím, a kiválasztott óra és időpont, a feliratkozás időpontja, valamint hogy mikor küldtünk értesítést a hely felszabadulásáról</li>
+              <li><strong>A stúdió által rögzített adatok:</strong> részvétel az órán (megjelent / nem jelent meg), bérlet adatai (alkalmak száma, felhasznált alkalmak, megjegyzés), illetve ha a foglalást a stúdió rögzítette helyetted</li>
+              <li><strong>Google Naptár (nem kötelező):</strong> ha engedélyezed, a foglalást beírjuk a Google Naptáradba, és eltároljuk a naptáresemény azonosítóját, hogy lemondáskor törölni tudjuk</li>
+              <li><strong>A weboldal használatakor:</strong> az oldal betöltéséhez technikailag szükséges adatok (pl. IP-cím, böngésző típusa), amelyeket a tárhelyszolgáltató biztonsági célból naplóz, illetve a Google reCAPTCHA a visszaélések kiszűrésére használ</li>
             </ul>
 
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">3. Mi célból kezeljük az adatokat?</h2>
@@ -74,6 +81,12 @@
               <li>Órafoglalás nyilvántartása</li>
               <li>A szolgáltatás működtetése és fejlesztése</li>
               <li>Kapcsolattartás (pl. óra lemondás esetén)</li>
+              <li>E-mail értesítések a foglalásaidról: foglalás visszaigazolása (naptárfájllal), lemondás visszaigazolása, emlékeztető az óra előtti napon</li>
+              <li>Várólista: e-mail értesítés, ha egy betelt órán, amelynek a várólistáján szerepelsz, felszabadul egy hely. A várólistán szereplők egyszerre kapják meg az értesítést, a helyet az kapja, aki elsőként lefoglalja.</li>
+              <li>Születésnapi köszöntő e-mail kedvezményes ajánlattal</li>
+              <li>A stúdió értesítése új foglalásról és lemondásról (ilyenkor a neved és e-mail címed a stúdió e-mail címére is elküldjük)</li>
+              <li>Az órákon való részvétel és a bérlethasználat nyilvántartása</li>
+              <li>A weboldal védelme visszaélésekkel és automatizált támadásokkal szemben</li>
             </ul>
 
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">4. Az adatkezelés jogalapja</h2>
@@ -81,6 +94,15 @@
               Az adatkezelés az Európai Parlament és a Tanács (EU) 2016/679 rendeletének (GDPR) 6. cikk (1) bekezdés
               <strong>a) pontja</strong> (hozzájárulás) és <strong>b) pontja</strong> (szerződés teljesítése) alapján történik.
               A regisztráció során az ÁSZF és az Adatvédelmi tájékoztató elfogadásával adod meg hozzájárulásodat.
+            </p>
+            <p class="text-muted lh-lg mb-4">
+              A foglalásokhoz és a várólistához kapcsolódó e-mailek a szolgáltatás nyújtásához szükségesek
+              (<strong>b) pont</strong>). A születésnapi e-mail a hozzájárulásodon alapul (<strong>a) pont</strong>);
+              a Profil oldalon bármikor kikapcsolhatod, és minden születésnapi e-mail alján is megtalálod a linket.
+              A weboldal biztonságos működtetése (tárhelynapló, reCAPTCHA) jogos érdeken alapul (<strong>f) pont</strong>).
+              Ha kikapcsolod a születésnapi e-mailt, a megadott születési dátumot továbbra is megőrizzük, hogy az egyszeri
+              születésnapi kedvezményt ne lehessen új dátum megadásával többször igénybe venni (jogos érdek, <strong>f) pont</strong>).
+              Ha a születési dátumod törlését kéred, írj nekünk.
             </p>
 
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">5. Adattárolás és biztonság</h2>
@@ -90,12 +112,23 @@
               alatt működik. Az adatátvitel titkosított (TLS/SSL), és az adatbázis hozzáférését szigorú Firestore
               biztonsági szabályok korlátozzák.
             </p>
+            <p class="text-muted lh-lg mb-4">
+              Az adatbázis és a szerveroldali funkciók az Európai Unión belüli Google adatközpontokban futnak.
+              Az adatbázisról automatikus biztonsági mentés készül (napi és heti mentés, valamint legfeljebb
+              7 napra visszamenőleges visszaállítási lehetőség), amelyekhez csak az adatkezelő fér hozzá.
+            </p>
 
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">6. Az adatok megőrzési ideje</h2>
             <p class="text-muted lh-lg mb-4">
               A személyes adataidat a fiókod fennállásáig tároljuk. A fiók törlése esetén az adatok
               30 napon belül véglegesen törlésre kerülnek. A foglalási előzmények anonim formában
               statisztikai célokra megőrizhetők.
+            </p>
+            <p class="text-muted lh-lg mb-4">
+              A várólista-bejegyzés törlődik, ha leiratkozol a várólistáról, ha lefoglalod az adott órát, vagy ha
+              törlöd a fiókodat. A biztonsági mentésekben a törölt adatok legfeljebb 10 napig még megmaradhatnak,
+              ezt követően onnan is automatikusan törlődnek. Az e-mail küldő szolgáltató a kiküldött levelek
+              naplóját a saját adatmegőrzési szabályai szerint őrzi.
             </p>
 
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">7. A felhasználó jogai</h2>
@@ -114,10 +147,35 @@
             </p>
 
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">8. Harmadik felek</h2>
-            <p class="text-muted lh-lg mb-4">
+            <p class="text-muted lh-lg mb-2">
               Az adataidat nem adjuk el és nem osztjuk meg harmadik féllel, kivéve a szolgáltatás működtetéséhez
-              szükséges adatfeldolgozókat (Google Firebase). Cookie-kat kizárólag a Firebase Authentication
-              munkamenet-kezeléshez használunk.
+              szükséges adatfeldolgozókat:
+            </p>
+            <ul class="text-muted lh-lg mb-3">
+              <li><strong>Google</strong> (Firebase Authentication, Cloud Firestore, Cloud Functions, Google-bejelentkezés,
+                reCAPTCHA, a Rólam oldalon beágyazott Google Térkép, valamint ha engedélyezed, a Google Naptár)</li>
+              <li><strong>Resend</strong> (Plus Five Five, Inc., USA): az e-mail értesítések kiküldése; a neved, e-mail címed
+                és az óra adatai jutnak el hozzá</li>
+              <li><strong>GitHub</strong> (GitHub, Inc., USA): a weboldal tárhelye (GitHub Pages), amely a látogatók IP-címét
+                biztonsági célból naplózza</li>
+              <li><strong>jsDelivr</strong>: a megjelenítéshez használt Bootstrap könyvtár betöltése, amelyhez az IP-cím
+                technikailag szükséges</li>
+            </ul>
+            <p class="text-muted lh-lg mb-3">
+              Az Európai Unión kívüli (USA) szolgáltatóknak történő adattovábbítás az EU–USA adatvédelmi keretrendszer
+              (Data Privacy Framework), illetve az Európai Bizottság által elfogadott általános szerződési feltételek alapján
+              történik. A reCAPTCHA használatára a Google
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" class="text-sage">Adatvédelmi irányelvei</a>
+              és <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" class="text-sage">Általános Szerződési Feltételei</a>
+              vonatkoznak.
+            </p>
+            <p class="text-muted lh-lg mb-4">
+              Cookie-kat és a böngésző helyi tárolóját a működéshez használjuk: a Firebase Authentication
+              munkamenet-kezeléséhez, a Google reCAPTCHA visszaélés elleni védelméhez, valamint a megjelenítési
+              beállításaid (világos/sötét téma, órarend-szűrők, süti-választás) megjegyzéséhez. A Rólam oldalon a Google
+              Térkép csak akkor töltődik be, ha a süti-sávon az „Elfogadom” gombot választod, vagy a térkép helyén a
+              „Térkép megjelenítése” gombra kattintasz; ekkor a Google saját sütijeit használhatja. A „Csak szükségesek”
+              választásával a térkép nem töltődik be. Hirdetési vagy látogatottságmérő (analitikai) sütiket nem használunk.
             </p>
 
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">9. Jogorvoslati lehetőségek</h2>

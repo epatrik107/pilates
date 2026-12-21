@@ -86,7 +86,7 @@
 
           <div class="mb-3">
             <label for="birthday" class="form-label">Születési dátum</label>
-            <input type="date" id="birthday" class="form-control" required />
+            <input type="date" id="birthday" class="form-control" min="1900-01-01" required />
           </div>
 
           <div class="mb-4 form-check">
@@ -128,7 +128,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module">
-    import { registerUser, signInWithGoogle, logoutUser } from './js/auth.js';
+    import { registerUser, signInWithGoogle, logoutUser, isValidBirthdayDate } from './js/auth.js';
     import { auth, onAuthStateChanged } from './js/firebase-config.js';
     import { validatePassword, checkRateLimit, initCookieConsent } from './js/ui.js';
     initCookieConsent();
@@ -199,6 +199,12 @@
       const password  = pwInput.value;
       const password2 = document.getElementById('password2').value;
       const birthday  = document.getElementById('birthday').value || null;
+
+      if (birthday && !isValidBirthdayDate(birthday)) {
+        errorMsg.textContent = 'Érvénytelen születési dátum.';
+        errorMsg.classList.remove('hidden');
+        return;
+      }
 
       // Password strength validation
       const pwResult = validatePassword(password);

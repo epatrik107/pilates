@@ -138,6 +138,23 @@ export async function saveBirthday(uid, birthdayDate) {
   });
 }
 
+// ── Születésnapi email ki/bekapcsolása ───────────────────────
+// A születési dátum ettől nem változik és nem törlődik, így leiratkozással
+// sem lehet újra megadni (a kedvezmény nem vehető igénybe többször).
+export async function setBirthdayEmailOptOut(uid, optOut) {
+  await updateDoc(doc(db, 'users', uid), { birthdayEmailOptOut: optOut === true });
+}
+
+// Elfogadható születési dátum: 1900-01-01 és a mai nap között.
+export function isValidBirthdayDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  const date = new Date(value + 'T00:00:00');
+  if (Number.isNaN(date.getTime())) return false;
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  return value >= '1900-01-01' && value <= todayStr;
+}
+
 // ── Google Sign-In ──────────────────────────────────────────
 async function ensureGoogleProfile(user) {
   const ref = doc(db, 'users', user.uid);

@@ -160,6 +160,7 @@ export function showLoading(container) {
 // ── Navbar initialization (Bootstrap) ───────────────────────
 export function initNavbar() {
   initCookieConsent();
+  initConsentEmbeds();
   initNavbarToggleFallback();
 
   const navLinks = document.getElementById('nav-links');
@@ -238,14 +239,19 @@ export function requireAdmin(callback) {
 }
 
 // ── GDPR Cookie Consent Banner ──────────────────────────────
+function getCookieConsent() {
+  try { return localStorage.getItem('cookie-consent'); } catch { return null; }
+}
+
 export function initCookieConsent() {
-  if (localStorage.getItem('cookie-consent')) return;
+  if (getCookieConsent()) return;
 
   const banner = document.createElement('div');
   banner.id = 'cookie-banner';
   banner.innerHTML = `
     <div class="cookie-banner-inner">
-      <p class="mb-2 mb-sm-0">Az oldal sütiket használ a működéshez (bejelentkezés, munkamenet).
+      <p class="mb-2 mb-sm-0">Az oldal a működéshez szükséges sütiket használ (bejelentkezés, munkamenet, biztonság).
+        Az „Elfogadom” gombbal a beágyazott Google Térképet is engedélyezed.
         Részletek: <a href="privacy.html" class="text-sage fw-medium">Adatvédelem</a></p>
       <div class="d-flex gap-2">
         <button id="cookie-accept" class="btn btn-sm btn-sage">Elfogadom</button>
@@ -255,12 +261,39 @@ export function initCookieConsent() {
   document.body.appendChild(banner);
 
   const dismiss = (val) => {
-    localStorage.setItem('cookie-consent', val);
+    try { localStorage.setItem('cookie-consent', val); } catch { /* privát mód */ }
+    document.dispatchEvent(new CustomEvent('cookie-consent-change', { detail: val }));
     banner.style.transform = 'translateY(100%)';
     setTimeout(() => banner.remove(), 300);
   };
   banner.querySelector('#cookie-accept').onclick = () => dismiss('all');
   banner.querySelector('#cookie-reject').onclick = () => dismiss('essential');
+}
+
+// ── Hozzájárulást igénylő beágyazások (pl. Google Térkép) ────
+// Az <iframe data-consent-src="..."> csak akkor kap src-t, ha a látogató
+// az "Elfogadom" gombot választotta, vagy a helyőrzőn rákattint a betöltésre.
+export function initConsentEmbeds() {
+  const frames = document.querySelectorAll('iframe[data-consent-src]');
+  if (!frames.length) return;
+
+  const load = (frame) => {
+    if (frame.getAttribute('src')) return;
+    frame.src = frame.dataset.consentSrc;
+    frame.hidden = false;
+    frame.parentElement?.querySelector('[data-consent-placeholder]')?.remove();
+  };
+  const loadAll = () => frames.forEach(load);
+
+  if (getCookieConsent() === 'all') { loadAll(); return; }
+
+  frames.forEach((frame) => {
+    frame.parentElement?.querySelector('[data-consent-load]')
+      ?.addEventListener('click', () => load(frame));
+  });
+  document.addEventListener('cookie-consent-change', (e) => {
+    if (e.detail === 'all') loadAll();
+  });
 }
 
 // ── Helper functions ────────────────────────────────────────

@@ -164,7 +164,11 @@ module.exports.__test = {
   selectWaitlistRecipients,
   sendEmailBatch,
   waitlistSpotHtml,
-  removeWaitlistEntriesForBooking
+  removeWaitlistEntriesForBooking,
+  birthdayHtml,
+  budapestDateParts,
+  birthdayMonthDaysFor,
+  selectBirthdayRecipients
 };`;
 
   const passthrough = (...args) => args.at(-1);
