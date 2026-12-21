@@ -1381,7 +1381,7 @@
         return;
       }
       pricingPreview.innerHTML = pricingItems.map(item =>
-        `<span class="badge ${item.highlighted ? 'bg-sage-light border border-sage fw-semibold' : 'bg-light text-dark border'}" style="${item.highlighted ? 'color:var(--sage-700)' : ''}">${escapeHtml(item.title)}: ${escapeHtml(item.price)}</span>`
+        `<span class="badge text-wrap text-start ${item.highlighted ? 'bg-sage-light border border-sage fw-semibold' : 'bg-light text-dark border'}" style="${item.highlighted ? 'color:var(--sage-700)' : ''}">${escapeHtml(item.title)}: ${escapeHtml(item.price)}</span>`
       ).join('');
     }
 
@@ -1591,9 +1591,13 @@
       return u.href;
     }
 
+    // Rövid címke a listához: a felhasználónév nélkül, pl. "p/DZHwyyaMHI1".
     function igLinkLabel(link) {
       if (!link) return 'Instagram-profil';
-      try { return new URL(link).pathname; } catch { return link; }
+      try {
+        const path = new URL(link).pathname.replace(/^\/[^/]+\/(p|reel|tv)\//, '/$1/');
+        return path.replace(/^\/|\/$/g, '') || 'Instagram-profil';
+      } catch { return link; }
     }
 
     function igVisibleCount(n) { return n >= 6 ? 6 : n >= 3 ? 3 : 0; }
@@ -1649,7 +1653,7 @@
           ? `${n} csempe, mind látszik a Rólam oldalon.`
           : `${n} csempe. A Rólam oldalon az első ${visible} látszik.`;
       igPreview.innerHTML = `
-        <div class="d-flex flex-wrap gap-2 mb-2">${igTiles.map((t, i) => `<img src="${escapeHtml(t.image)}" class="ig-admin-thumb" style="${i >= visible ? 'opacity:.4' : ''}" alt="">`).join('')}</div>
+        <div class="d-flex flex-wrap gap-2 mb-2">${igTiles.map((t, i) => `<img src="${escapeHtml(t.image)}" class="ig-admin-thumb ig-admin-thumb--sm" style="${i >= visible ? 'opacity:.4' : ''}" alt="">`).join('')}</div>
         <span class="text-muted small">${status}</span>`;
     }
 

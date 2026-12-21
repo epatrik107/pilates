@@ -304,6 +304,9 @@ a.text-sage:hover { color: var(--sage-700); }
 
 /* ── Misc helpers ────────────────────────────────────────── */
 .hidden { display: none !important; }
+/* Flex-elemben a levágott szöveghez (text-truncate) kell, különben a hosszú
+   szöveg kitolja a sort és az oldalt. A Bootstrap nem ad ilyen osztályt. */
+.min-w-0 { min-width: 0 !important; }
 .text-sage { color: var(--sage-600); }
 .bg-sage-light { background: var(--sage-50); }
 .border-sage { border-color: var(--sage-200) !important; }
@@ -426,4 +429,5 @@ footer a { text-decoration: underline; text-underline-offset: 3px; }
 }
 /* Admin: Instagram-csempék kis előnézete */
 .ig-admin-thumb { width: 48px; height: 60px; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: var(--sage-100); }
+.ig-admin-thumb--sm { width: 40px; height: 50px; }
 @media (prefers-reduced-motion: reduce) { .ig-tile img, .ig-tile::after, .ig-tile .ig-hover { transition: none; } }
