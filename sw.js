@@ -1,4 +1,4 @@
-const CACHE_NAME = 'balance-v29';
+const CACHE_NAME = 'balance-v30';
 const STATIC_ASSETS = [
   'index.html',
   'about.html',
