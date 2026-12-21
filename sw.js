@@ -1,4 +1,4 @@
-const CACHE_NAME = 'balance-v20';
+const CACHE_NAME = 'balance-v21';
 const STATIC_ASSETS = [
   'index.html',
   'about.html',
@@ -27,7 +27,9 @@ const STATIC_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(STATIC_ASSETS))
+      // cache: 'reload' – a böngésző HTTP cache-ét megkerülve, a hálózatról
+      // tölt, így deploy után nem kerülhet régi fájl az új cache-be.
+      .then(cache => cache.addAll(STATIC_ASSETS.map(url => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
