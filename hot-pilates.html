@@ -164,7 +164,9 @@
     const row = (left, right) =>
       `<li class="d-flex justify-content-between align-items-baseline gap-3 py-2 border-bottom">${left}${right}</li>`;
 
-    // Időpontok: ha nem sikerül betölteni, a statikus szöveg marad (órarend link).
+    // Időpontok: ha nem sikerül betölteni (hiba, vagy nincs kapcsolat a kiszolgálóval,
+    // ilyenkor a getUpcomingClasses hibát dob), a statikus szöveg marad (órarend link),
+    // és nem írjuk ki, hogy nincs óra.
     getUpcomingClasses().then((all) => {
       const el = document.getElementById('hot-classes');
       const classes = all.filter(c => c.type === 'hot-pilates' || isHot(c.title)).slice(0, 6);

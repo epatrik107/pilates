@@ -174,7 +174,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module">
     import { auth, onAuthStateChanged } from './js/firebase-config.js';
-    import { getUpcomingClasses, getClassTypes, getInstructorPhoto } from './js/classes.js';
+    import { getUpcomingClasses, getClassTypes, getScheduleAvatar } from './js/classes.js';
     import { bookClass, getUserBookings, getUserBookingForClass, cancelBooking } from './js/bookings.js';
     import { joinWaitlist, leaveWaitlist, getUserWaitlistEntries, checkWaitlistPromotions, watchWaitlistedClasses } from './js/waitlist.js';
     import { initNavbar, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
@@ -187,14 +187,34 @@
     const dayCheckboxes    = document.querySelectorAll('.day-filter');
 
     let allClasses = [], currentUser = null, classTypes = [];
-    let defaultInstructorPhoto = 'img/szonja.png';
+    let loadFailed = false; // az utolsó letöltés nem sikerült: a lista nem érvényes
     let unwatchWaitlist = null;
+
+    // Oktatói fotó: a közös avatárból egyetlen blob: cím készül, minden sor erre
+    // hivatkozik (a HTML-be nem kerül data URL). Tartalék: a statikus kép.
+    const FALLBACK_AVATAR = 'img/szonja.png';
+    let avatarSrc = FALLBACK_AVATAR;
+    async function loadAvatar() {
+      if (avatarSrc !== FALLBACK_AVATAR) return; // laponként egyszer
+      try {
+        const dataUrl = await getScheduleAvatar();
+        if (!dataUrl.startsWith('data:image/')) return;
+        const blob = await (await fetch(dataUrl)).blob();
+        avatarSrc = URL.createObjectURL(blob);
+      } catch { /* marad a tartalék kép */ }
+    }
 
     onAuthStateChanged(auth, async (user) => {
       currentUser = user;
       if (unwatchWaitlist) { unwatchWaitlist(); unwatchWaitlist = null; }
       await loadClasses();
-      if (user && allClasses.length) {
+      await startUserFeatures();
+    });
+
+    // Bejelentkezett vendégnél: felszabadult helyek jelzése és várólista-figyelő.
+    async function startUserFeatures() {
+      const user = currentUser;
+      if (user && allClasses.length && !unwatchWaitlist) {
         try {
           const promos = await checkWaitlistPromotions(user.uid, allClasses);
           for (const p of promos) {
@@ -205,12 +225,25 @@
         try {
           unwatchWaitlist = await watchWaitlistedClasses(user.uid, async (entry, cls) => {
             showToast(`Felszabadult egy hely: ${entry.classTitle} (${entry.classDate})! Foglald le most!`, 'warning');
-            allClasses = await getUpcomingClasses();
-            renderClasses().catch(() => {});
+            await refreshClasses();
           });
         } catch (e) { /* silent */ }
       }
-    });
+    }
+
+    // Újratöltés egy művelet után (foglalás, lemondás, várólista). Nem dob hibát,
+    // így a művelet sikerüzenete nem fordul át hibába, ha csak a frissítés akad el.
+    async function refreshClasses() {
+      try {
+        allClasses = await getUpcomingClasses();
+        loadFailed = false;
+      } catch (err) {
+        console.warn('Az órarend frissítése sikertelen:', err);
+        loadFailed = true;
+      }
+      await safeRender();
+    }
+
     const safeRender = () => renderClasses().catch(() => {});
     filterType.addEventListener('change', () => { localStorage.setItem('schedule-filter-type', filterType.value); safeRender(); });
     filterInstructor.addEventListener('change', () => { localStorage.setItem('schedule-filter-instructor', filterInstructor.value); safeRender(); });
@@ -222,12 +255,12 @@
     async function loadClasses() {
       showLoading(container);
       try {
-        const [classes, types, studioPhoto] = await Promise.all([
-          getUpcomingClasses(), getClassTypes(), getInstructorPhoto()
+        const [classes, types] = await Promise.all([
+          getUpcomingClasses(), getClassTypes(), loadAvatar()
         ]);
         allClasses = classes;
         classTypes = types;
-        if (studioPhoto) defaultInstructorPhoto = studioPhoto;
+        loadFailed = false;
         populateInstructorFilter();
         populateTypeFilter();
         // Restore saved filters from localStorage
@@ -238,10 +271,33 @@
         if (savedInstructor && [...filterInstructor.options].some(o => o.value === savedInstructor)) filterInstructor.value = savedInstructor;
         if (savedDays) { try { const d = JSON.parse(savedDays); dayCheckboxes.forEach(cb => { cb.checked = d.includes(Number(cb.value)); }); } catch {} }
         renderClasses();
+        return true;
       } catch (err) {
         console.error('Órák betöltése sikertelen:', err);
-        container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)"><p class="fw-medium mb-1">Az órarendet most nem sikerült betölteni.</p><p class="small mb-0">Frissítsd az oldalt, vagy nézd meg az <a href="class-types.html" style="color:inherit">óratípusainkat</a>.</p></div>`;
+        loadFailed = true;
+        showLoadError();
+        return false;
       }
+    }
+
+    // Hibaállapot: az „Újrapróbálom" csak az órarendet tölti újra, nem az oldalt.
+    function showLoadError() {
+      container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)">
+        <p class="fw-medium mb-1">Az órarendet most nem sikerült betölteni.</p>
+        <p class="small mb-3">Próbáld újra, vagy hívj minket: <a href="tel:+36206658466" class="text-nowrap" style="color:inherit">+36 20 665 8466</a></p>
+        <button type="button" class="btn btn-sage-outline schedule-retry-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px">Újrapróbálom</button>
+      </div>`;
+      container.querySelector('.schedule-retry-btn').addEventListener('click', async () => {
+        if (await loadClasses()) await startUserFeatures();
+      });
+    }
+
+    function resetFilters() {
+      filterType.value = 'all';
+      filterInstructor.value = 'all';
+      dayCheckboxes.forEach(cb => { cb.checked = true; });
+      ['schedule-filter-type', 'schedule-filter-instructor', 'schedule-filter-days'].forEach(k => localStorage.removeItem(k));
+      safeRender();
     }
 
     function populateTypeFilter() {
@@ -277,6 +333,16 @@
     async function renderClasses() {
       const myRenderId = ++currentRenderId;
 
+      if (loadFailed) { showLoadError(); return; }
+
+      if (!allClasses.length) {
+        container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)">
+          <p class="fw-medium mb-1">Jelenleg nincs meghirdetett óra.</p>
+          <p class="small mb-0">Nézz vissza hamarosan, vagy kövess minket az <a href="https://www.instagram.com/balancestudio_esztergom/" target="_blank" rel="noopener" style="color:inherit">Instagramon</a>. Kérdésed van? Hívj: <a href="tel:+36206658466" class="text-nowrap" style="color:inherit">+36 20 665 8466</a></p>
+        </div>`;
+        return;
+      }
+
       const typeVal = filterType.value;
       const instrVal = filterInstructor.value;
       const activeDays = new Set([...dayCheckboxes].filter(cb => cb.checked).map(cb => Number(cb.value)));
@@ -289,7 +355,11 @@
       });
 
       if (!filtered.length) {
-        container.innerHTML = '<div class="text-center py-5 text-muted">Nincs megjeleníthető óra. Próbáld módosítani a szűrőket.</div>';
+        container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)">
+          <p class="fw-medium mb-3">Egy óra sem felel meg a beállított szűrőknek.</p>
+          <button type="button" class="btn btn-sage-outline schedule-reset-filters-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px">Szűrők törlése</button>
+        </div>`;
+        container.querySelector('.schedule-reset-filters-btn').addEventListener('click', resetFilters);
         return;
       }
 
@@ -363,7 +433,7 @@
             actionBtn = `<a href="login.html" class="btn btn-sm btn-sage">Bejelentkezés</a>`;
           }
 
-          const instructorImg = cls.instructorPhoto || defaultInstructorPhoto;
+          const instructorImg = avatarSrc;
 
           // Desktop
           html += `<div class="schedule-row d-none d-md-flex align-items-center row px-3">
@@ -402,7 +472,7 @@
           try {
             await bookClass(currentUser, cls);
             showToast('Sikeresen foglaltál!', 'success');
-            allClasses = await getUpcomingClasses(); renderClasses();
+            await refreshClasses();
           } catch (err) { showToast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Foglalás'; }
         });
       });
@@ -414,7 +484,7 @@
           try {
             await cancelBooking(btn.dataset.bookingId);
             showToast('Foglalás lemondva.', 'info');
-            allClasses = await getUpcomingClasses(); renderClasses();
+            await refreshClasses();
           } catch (err) { showToast('Hiba a lemondás során.', 'error'); btn.disabled = false; btn.textContent = 'Lemondás'; }
         });
       });
@@ -427,7 +497,7 @@
           try {
             await joinWaitlist(currentUser, cls);
             showToast('Feliratkoztál a várólistára! Emailt küldünk, ha felszabadul egy hely.', 'success');
-            allClasses = await getUpcomingClasses(); renderClasses();
+            await refreshClasses();
           } catch (err) { showToast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Várólistára'; }
         });
       });
@@ -439,7 +509,7 @@
           try {
             await leaveWaitlist(btn.dataset.waitlistId);
             showToast('Leiratkoztál a várólistáról.', 'info');
-            allClasses = await getUpcomingClasses(); renderClasses();
+            await refreshClasses();
           } catch (err) { showToast('Hiba történt.', 'error'); btn.disabled = false; }
         });
       });

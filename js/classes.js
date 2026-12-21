@@ -1,5 +1,5 @@
 import {
-  collection, doc, addDoc, updateDoc, setDoc,
+  collection, doc, addDoc, updateDoc, setDoc, writeBatch, deleteField,
   getDocs, getDoc, query, where, orderBy, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js';
 import { db } from './firebase-config.js';
@@ -14,8 +14,24 @@ export async function getInstructorPhoto() {
   } catch { return ''; }
 }
 
-export async function saveInstructorPhoto(photoDataURL) {
-  await setDoc(doc(db, 'settings', 'studio'), { instructorPhoto: photoDataURL }, { merge: true });
+// Kis, négyzetes avatár az órarendhez (44 px-en jelenik meg, 132 px-es kép a
+// háromszoros sűrűségű kijelzőkhöz). Külön dokumentum, hogy a főoldalnak ne
+// kelljen a Rólam oldal nagy fotóját letöltenie.
+export async function getScheduleAvatar() {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'studioAvatar'));
+    const photo = snap.exists() ? snap.data().photo || '' : '';
+    if (photo) return photo;
+  } catch { /* tartalék: a nagy fotó */ }
+  // Amíg az admin nem tölt fel új fotót, csak a nagy változat létezik.
+  return getInstructorPhoto();
+}
+
+export async function saveInstructorPhoto(photoDataURL, avatarDataURL = '') {
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'settings', 'studio'), { instructorPhoto: photoDataURL }, { merge: true });
+  if (avatarDataURL) batch.set(doc(db, 'settings', 'studioAvatar'), { photo: avatarDataURL });
+  await batch.commit();
 }
 
 // ── Default class types (used when Firestore doc doesn't exist yet) ──
@@ -56,7 +72,6 @@ export async function createClass(data) {
     currentBookings: 0,
     instructorId:    data.instructorId,
     instructorName:  data.instructorName,
-    instructorPhoto: data.instructorPhoto || '',
     description:     data.description || '',
     location:        data.location || 'Stúdió',
     createdAt:       serverTimestamp()
@@ -68,6 +83,10 @@ export async function updateClass(classId, data) {
   if (data.duration != null) data.duration = parseInt(data.duration) || 60;
   if (data.maxCapacity != null) data.maxCapacity = parseInt(data.maxCapacity) || 10;
   if (data.currentBookings != null) data.currentBookings = parseInt(data.currentBookings) || 0;
+  // Az oktató fotója már nem az óra adatában van (a főoldal a közös
+  // settings/studioAvatar képet használja). Szerkesztéskor a régi mezőt
+  // töröljük, így a régi órák apránként kisebbek lesznek.
+  data.instructorPhoto = deleteField();
   const ref = doc(db, 'classes', classId);
   return await updateDoc(ref, data);
 }
@@ -93,6 +112,17 @@ export async function getUpcomingClasses() {
   const today = localToday();
   const q     = query(classesRef, where('date', '>=', today), orderBy('date'), orderBy('startTime'));
   const snap  = await getDocs(q);
+  // Ha a Firestore nem éri el a kiszolgálót, offline módba vált, és a getDocs
+  // hiba helyett a helyi (memóriás) gyorsítótárból válaszol. Ez az első
+  // betöltéskor üres, később lehet elavult (régi szabad helyek) vagy hiányos
+  // (csak amit egy figyelő, például a várólista-figyelő tart). Egyik sem
+  // mutatható friss órarendként, ezért mindig hibát dobunk: az oldal így nem
+  // írja ki tévesen, hogy nincs óra, hanem újrapróbálást kínál.
+  if (snap.metadata.fromCache) {
+    const err = new Error('Az órarendet nem sikerült letölteni (nincs kapcsolat a kiszolgálóval).');
+    err.code = 'unavailable';
+    throw err;
+  }
   const now   = new Date();
   return snap.docs
     .map(d => ({ id: d.id, ...d.data() }))
@@ -140,7 +170,6 @@ export async function cloneWeekClasses(sourceMonday, instructorId, instructorNam
       currentBookings: 0,
       instructorId:    instructorId || src.instructorId,
       instructorName:  instructorName || src.instructorName,
-      instructorPhoto: src.instructorPhoto || '',
       description:     src.description || '',
       location:        src.location || '',
       createdAt:       serverTimestamp()
@@ -165,7 +194,6 @@ export async function createRecurringClasses(data, weeks) {
       currentBookings: 0,
       instructorId:    data.instructorId,
       instructorName:  data.instructorName,
-      instructorPhoto: data.instructorPhoto || '',
       description:     data.description || '',
       location:        data.location || 'Stúdió',
       createdAt:       serverTimestamp()

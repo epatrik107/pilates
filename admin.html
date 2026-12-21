@@ -664,7 +664,6 @@
         description:    document.getElementById('class-description').value.trim(),
         instructorId:   adminUser.uid,
         instructorName: adminProfile.name || adminUser.displayName || 'Edző',
-        instructorPhoto: adminProfile.photoURL || '',
       };
 
       try {
@@ -2249,15 +2248,35 @@
 
       try {
         const dataURL = await resizeImage(file, 400);
+        // A már 400 px-re kicsinyített képből készül, így a kicsinyítés egy
+        // lépésben is szép marad (a Firefox nem ismeri az imageSmoothingQuality-t).
+        const avatarURL = await makeAvatarImage(await (await fetch(dataURL)).blob(), 132);
         document.getElementById('admin-photo-preview').src = dataURL;
         await updateUserPhoto(adminUser.uid, dataURL);
-        await saveInstructorPhoto(dataURL);
+        await saveInstructorPhoto(dataURL, avatarURL);
         adminProfile.photoURL = dataURL;
         showToast('Profilkép frissítve!', 'success');
       } catch (err) {
         showToast('Hiba a képfeltöltés során: ' + err.message, 'error');
       }
     });
+
+    // Kis, négyzetes avatár az órarendhez: 44 px-en jelenik meg, 132 px a
+    // háromszoros sűrűségű kijelzőkhöz. A vágás ugyanaz, mint a .instructor-avatar
+    // stílusé (object-fit: cover, object-position: center 20%), így ugyanúgy néz ki.
+    async function makeAvatarImage(file, size) {
+      const img = await loadImageFile(file);
+      const w = img.naturalWidth, h = img.naturalHeight;
+      const side = Math.min(w, h);
+      const sx = Math.round((w - side) / 2);
+      const sy = Math.round((h - side) * 0.2);
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      return canvas.toDataURL('image/jpeg', 0.85);
+    }
 
     function resizeImage(file, maxSize) {
       return new Promise((resolve, reject) => {
