@@ -1,5 +1,5 @@
 import {
-  collection, setDoc, getDocs, deleteDoc, doc,
+  collection, setDoc, getDocs, getDoc, deleteDoc, doc,
   query, where, orderBy, serverTimestamp, onSnapshot
 } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js';
 import { db } from './firebase-config.js';
@@ -43,13 +43,37 @@ export async function getUserWaitlistEntry(userId, classId) {
   return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
 }
 
+function assertFromServer(snap) {
+  if (snap.metadata.fromCache) {
+    const err = new Error('A várólistát nem sikerült letölteni (nincs kapcsolat a kiszolgálóval).');
+    err.code = 'unavailable';
+    throw err;
+  }
+}
+
+// A saját bejegyzés egy órára, a {classId}_{uid} dokumentum olvasásával
+// (nem lekérdezés). A szabály a nem létező dokumentum olvasását elutasítja
+// (permission-denied), ezt „nincs bejegyzés"-nek vesszük.
+export async function getOwnWaitlistEntry(userId, classId, { fromServer = false } = {}) {
+  try {
+    const snap = await getDoc(doc(db, 'waitlist', `${classId}_${userId}`));
+    if (fromServer) assertFromServer(snap);
+    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  } catch (err) {
+    if (err?.code === 'permission-denied') return null;
+    throw err;
+  }
+}
+
 // Csak userId-re szűrünk (ehhez nem kell összetett index), a dátum
 // szerinti szűrés és rendezés a böngészőben történik.
-export async function getUserWaitlistEntries(userId) {
+// fromServer: a gyorsítótárból jött (offline) válasz hiba.
+export async function getUserWaitlistEntries(userId, { fromServer = false } = {}) {
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const q = query(waitlistRef, where('userId', '==', userId));
   const snap = await getDocs(q);
+  if (fromServer) assertFromServer(snap);
   return snap.docs
     .map(d => ({ id: d.id, ...d.data() }))
     .filter(e => typeof e.classDate === 'string' && e.classDate >= today)
@@ -62,9 +86,10 @@ export async function getWaitlistForClass(classId) {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
-// Check if any of the user's waitlisted classes now have free spots
-export async function checkWaitlistPromotions(userId, allClasses) {
-  const entries = await getUserWaitlistEntries(userId);
+// Check if any of the user's waitlisted classes now have free spots.
+// Ha a hívó már lekérte a bejegyzéseket (entries), nem kérdezünk újra.
+export async function checkWaitlistPromotions(userId, allClasses, entries) {
+  if (!entries) entries = await getUserWaitlistEntries(userId);
   const promotable = [];
 
   for (const entry of entries) {
@@ -78,9 +103,10 @@ export async function checkWaitlistPromotions(userId, allClasses) {
 
 // Real-time watcher: listens to class docs the user is waitlisted on.
 // Calls onSpotFreed(entry, classData) whenever a full class gets a free spot.
-// Returns an unsubscribe function.
-export async function watchWaitlistedClasses(userId, onSpotFreed) {
-  const entries = await getUserWaitlistEntries(userId);
+// Returns an unsubscribe function. Ha a hívó már lekérte a bejegyzéseket
+// (entries), nem kérdezünk újra.
+export async function watchWaitlistedClasses(userId, onSpotFreed, entries) {
+  if (!entries) entries = await getUserWaitlistEntries(userId);
   if (!entries.length) return () => {};
 
   const unsubscribers = [];

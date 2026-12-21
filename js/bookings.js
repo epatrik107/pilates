@@ -48,16 +48,29 @@ export async function cancelBooking(bookingId) {
   await cancelBookingCallable({ bookingId });
 }
 
+// fromServer: ha a Firestore offline, a lekérdezés hiba helyett a helyi
+// gyorsítótárból válaszolhat (akár üresen). A főoldal ilyenkor hibát kér,
+// hogy egy lefoglalt órán ne jelenjen meg tévesen a „Foglalás" gomb.
+function assertFromServer(snap) {
+  if (snap.metadata.fromCache) {
+    const err = new Error('A foglalásokat nem sikerült letölteni (nincs kapcsolat a kiszolgálóval).');
+    err.code = 'unavailable';
+    throw err;
+  }
+}
+
 // ── Get a single booking ────────────────────────────────────
-export async function getBookingById(bookingId) {
+export async function getBookingById(bookingId, { fromServer = false } = {}) {
   const snap = await getDoc(doc(db, 'bookings', bookingId));
+  if (fromServer) assertFromServer(snap);
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
 
 // ── Get user's booking for a specific class ─────────────────
-export async function getUserBookingForClass(userId, classId) {
+export async function getUserBookingForClass(userId, classId, { fromServer = false } = {}) {
   const q    = query(bookingsRef, where('userId', '==', userId), where('classId', '==', classId));
   const snap = await getDocs(q);
+  if (fromServer) assertFromServer(snap);
   return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
 }
 
@@ -67,7 +80,7 @@ function localToday() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export async function getUserBookings(userId) {
+export async function getUserBookings(userId, { fromServer = false } = {}) {
   const today = localToday();
   const q     = query(
     bookingsRef,
@@ -77,6 +90,7 @@ export async function getUserBookings(userId) {
     orderBy('classStartTime')
   );
   const snap = await getDocs(q);
+  if (fromServer) assertFromServer(snap);
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 

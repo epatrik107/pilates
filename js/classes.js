@@ -143,8 +143,16 @@ export async function getAllClasses(includeArchived = false) {
 }
 
 // ── Get single class ────────────────────────────────────────
-export async function getClassById(classId) {
+// fromServer: ha a Firestore offline, a getDoc a helyi gyorsítótárból
+// válaszolhat (például a várólista-figyelő régebbi példányával). A főoldal
+// ilyenkor nem frissíti a sort, hanem jelzi, hogy nem sikerült frissíteni.
+export async function getClassById(classId, { fromServer = false } = {}) {
   const snap = await getDoc(doc(db, 'classes', classId));
+  if (fromServer && snap.metadata.fromCache) {
+    const err = new Error('Az órát nem sikerült letölteni (nincs kapcsolat a kiszolgálóval).');
+    err.code = 'unavailable';
+    throw err;
+  }
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
 

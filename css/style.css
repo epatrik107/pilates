@@ -74,6 +74,42 @@ h1, h2, h3, .font-display { font-family: 'Cormorant Garamond', Georgia, serif; }
 .schedule-row:hover { background: #fafafa; }
 .schedule-row:last-child { border-bottom: none; }
 
+/* Csontváz: amíg az órarend meg nem jön. A sor magassága egyezik egy valódi
+   sor magasságával, hogy a lap ne ugorjon (CLS). */
+#classes-container:focus { outline: none; }
+/* Amíg a csontváz látszik, az alatta lévő tartalom a képernyőn kívül marad,
+   így a hosszabb valódi lista megérkezése nem tolja el (nagy kijelzőn sem). */
+#classes-container[aria-busy="true"] { min-height: 100vh; }
+.schedule-skeleton-header { background: var(--sage-200); }
+.schedule-skeleton-row { display: flex; align-items: center; gap: 1rem; height: 70px; }
+.schedule-skeleton-row:hover { background: transparent; }
+@media (max-width: 767.98px) { .schedule-skeleton-row { height: 135px; } }
+.sk-block { display: block; background: var(--sage-100); border-radius: 0.4rem; }
+.sk-avatar { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; }
+.sk-lines { flex: 1 1 auto; display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.sk-line { height: 0.8rem; width: 60%; }
+.sk-line-short { width: 35%; }
+.sk-btn { width: 6.875rem; height: 31px; flex-shrink: 0; border-radius: 0.6rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .sk-block { animation: sk-pulse 1.4s ease-in-out infinite; }
+}
+@keyframes sk-pulse { 50% { opacity: 0.55; } }
+
+/* Átmeneti gomb („Frissítés...", „Foglalás..."): olyan széles, mint a
+   kijelentkezett vendég „Bejelentkezés" gombja, így a csere nem tördeli át a
+   sort. A végleges gombok mérete nem változik. Tiltva is olvasható marad. */
+.schedule-btn-wait, .schedule-btn-wait:disabled,
+.schedule-btn-wait:hover, .schedule-btn-wait:active, .schedule-btn-wait:focus {
+  min-width: 6.875rem;
+  color: var(--sage-700); border-color: var(--sage-200); background: transparent; opacity: 1;
+}
+/* Az átmeneti gomb aria-disabled (fókuszálható), nem kattintható */
+.btn.schedule-btn-wait.schedule-action-btn { cursor: default; }
+
+/* „Nem sikerült frissíteni" sáv az órarend fölött */
+.schedule-stale-banner { background: var(--sage-50); border-color: var(--sage-200) !important; color: var(--sage-800); }
+.schedule-stale-banner a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
 /* ── Admin day separators ────────────────────────────────── */
 .admin-day-label {
   background: var(--sage-50);
@@ -351,6 +387,8 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .schedule-date-header { background: var(--sage-400); }
 [data-theme="dark"] .schedule-row { border-bottom-color: #2a2018; }
 [data-theme="dark"] .schedule-row:hover { background: #2a2018; }
+[data-theme="dark"] .sk-block { background: var(--sage-200); }
+[data-theme="dark"] .schedule-skeleton-header { background: var(--sage-300); }
 [data-theme="dark"] .admin-day-label { background: #211d18; border-bottom-color: #3d3020; color: var(--sage-300); }
 [data-theme="dark"] .admin-day-divider { border-top-color: #3d3020; }
 

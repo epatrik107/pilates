@@ -24,6 +24,8 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.11.0/firebase-functions.js">
+  <link rel="modulepreload" href="js/format.js">
+  <link rel="modulepreload" href="js/schedule-state.js">
   <link rel="modulepreload" href="js/firebase-config.js">
   <link rel="modulepreload" href="js/auth.js">
   <link rel="modulepreload" href="js/ui.js">
@@ -154,39 +156,61 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module">
-    import { initNavbar, escapeHtml } from './js/ui.js';
-    import { getUpcomingClasses, getPricing } from './js/classes.js';
-    initNavbar();
+    // Firebase nélküli modulok statikusan: a legutóbbi órarend-pillanatképből
+    // (a főoldal menti) az időpontok azonnal látszanak, a Firebase-es modulok
+    // dinamikusan jönnek. Ez az oldal csak olvassa a pillanatképet, nem írja.
+    import { escapeHtml } from './js/format.js';
+    import { readScheduleSnapshot } from './js/schedule-state.js';
 
     const isHot = (s) => /hot/i.test(s || '');
+    const pickHot = (all) => all.filter(c => c.type === 'hot-pilates' || isHot(c.title)).slice(0, 6);
     const fmtDate = (d) => new Date(d + 'T12:00:00')
       .toLocaleDateString('hu-HU', { month: 'long', day: 'numeric', weekday: 'long' });
     const row = (left, right) =>
       `<li class="d-flex justify-content-between align-items-baseline gap-3 py-2 border-bottom">${left}${right}</li>`;
+    const hotEl = document.getElementById('hot-classes');
+
+    // seats: 'live' (szabad helyek), 'pending' („frissítés..."), 'none' (csak az
+    // időpont: az élő adat nem jött meg, ezért jelezzük, hogy lehet, hogy nem friss)
+    function renderHot(classes, seats) {
+      hotEl.innerHTML = '<ul class="list-unstyled mb-3">' + classes.map((c) => {
+        const free = Math.max(0, (c.maxCapacity || 0) - (c.currentBookings || 0));
+        const right = seats === 'live' ? (free ? `${free} szabad hely` : 'Betelt')
+          : seats === 'pending' ? 'frissítés...' : '';
+        return row(
+          `<span style="color:var(--sage-800)">${escapeHtml(fmtDate(c.date))}, ${escapeHtml(c.startTime)}</span>`,
+          `<span class="small text-nowrap" style="color:var(--sage-700)">${right}</span>`
+        );
+      }).join('') + '</ul>'
+        + (seats === 'none'
+          ? 'Lehet, hogy ezek az időpontok már nem frissek. A pontos időpontokat az <a href="index.html" style="color:var(--sage-700)">órarendben</a> találod.'
+          : 'Helyet az <a href="index.html" style="color:var(--sage-700)">órarendben</a> tudsz foglalni.');
+    }
+
+    const snap = readScheduleSnapshot();
+    const snapHot = snap ? pickHot(snap.classes) : [];
+    if (snapHot.length) renderHot(snapHot, 'pending');
+
+    // Nincs top-level await (régebbi Safari): a modulok egy ígéretből jönnek.
+    const mods = Promise.all([import('./js/ui.js'), import('./js/classes.js')])
+      .then(([ui, classes]) => { ui.initNavbar(); return classes; });
 
     // Időpontok: ha nem sikerül betölteni (hiba, vagy nincs kapcsolat a kiszolgálóval,
     // ilyenkor a getUpcomingClasses hibát dob), a statikus szöveg marad (órarend link),
-    // és nem írjuk ki, hogy nincs óra.
-    getUpcomingClasses().then((all) => {
-      const el = document.getElementById('hot-classes');
-      const classes = all.filter(c => c.type === 'hot-pilates' || isHot(c.title)).slice(0, 6);
+    // és nem írjuk ki, hogy nincs óra. Ha a pillanatkép látszik, az időpontok
+    // maradnak, de a szabad helyek nem (azok elavultak lehetnek).
+    mods.then(({ getUpcomingClasses }) => getUpcomingClasses()).then((all) => {
+      const classes = pickHot(all);
       if (!classes.length) {
-        el.innerHTML = 'Jelenleg nincs meghirdetett Hot Pilates óra. Nézz vissza hamarosan, az új időpontok az '
+        hotEl.innerHTML = 'Jelenleg nincs meghirdetett Hot Pilates óra. Nézz vissza hamarosan, az új időpontok az '
           + '<a href="index.html" style="color:var(--sage-700)">órarendben</a> jelennek meg.';
         return;
       }
-      el.innerHTML = '<ul class="list-unstyled mb-3">' + classes.map((c) => {
-        const free = Math.max(0, (c.maxCapacity || 0) - (c.currentBookings || 0));
-        return row(
-          `<span style="color:var(--sage-800)">${escapeHtml(fmtDate(c.date))}, ${escapeHtml(c.startTime)}</span>`,
-          `<span class="small text-nowrap" style="color:var(--sage-700)">${free ? `${free} szabad hely` : 'Betelt'}</span>`
-        );
-      }).join('') + '</ul>'
-        + 'Helyet az <a href="index.html" style="color:var(--sage-700)">órarendben</a> tudsz foglalni.';
-    }).catch(() => {});
+      renderHot(classes, 'live');
+    }).catch(() => { if (snapHot.length) renderHot(snapHot, 'none'); });
 
     // Árak: csak a Hot Pilates tételek; ha nincs adat, a statikus szöveg marad.
-    getPricing().then((items) => {
+    mods.then(({ getPricing }) => getPricing()).then((items) => {
       const hot = items.filter(i => isHot(i.title));
       if (!hot.length) return;
       document.getElementById('hot-prices').innerHTML = '<ul class="list-unstyled mb-3">' + hot.map(i => row(

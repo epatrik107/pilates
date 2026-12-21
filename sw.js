@@ -19,6 +19,8 @@ const STATIC_ASSETS = [
   'js/bookings.js',
   'js/classes.js',
   'js/ui.js',
+  'js/format.js',
+  'js/schedule-state.js',
   'js/waitlist.js',
   'js/passes.js',
   'js/export.js',

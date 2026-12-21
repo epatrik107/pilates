@@ -1,5 +1,9 @@
 import { auth, onAuthStateChanged } from './firebase-config.js';
 import { logoutUser, getUserProfile, ensureUserProfile } from './auth.js';
+import { escapeHtml, formatDate } from './format.js';
+
+// A többi oldal továbbra is innen importálja őket.
+export { escapeHtml, formatDate };
 
 // ── Dark mode ───────────────────────────────────────────────
 const MOON_ICON = '<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>';
@@ -47,17 +51,6 @@ function initNavbarToggleFallback() {
     collapse.classList.toggle('show', shouldShow);
     toggler.setAttribute('aria-expanded', shouldShow ? 'true' : 'false');
   });
-}
-
-// ── XSS protection: HTML escape ─────────────────────────────
-export function escapeHtml(str) {
-  if (typeof str !== 'string') return '';
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }
 
 // ── Password strength validation ────────────────────────────
@@ -297,13 +290,6 @@ export function initConsentEmbeds() {
 }
 
 // ── Helper functions ────────────────────────────────────────
-export function formatDate(dateStr) {
-  const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('hu-HU', {
-    year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
-  });
-}
-
 export function formatDateShort(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
   return d.toLocaleDateString('hu-HU', { month: 'short', day: 'numeric', weekday: 'short' });

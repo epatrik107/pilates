@@ -72,6 +72,8 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.11.0/firebase-functions.js">
+  <link rel="modulepreload" href="js/format.js">
+  <link rel="modulepreload" href="js/schedule-state.js">
   <link rel="modulepreload" href="js/firebase-config.js">
   <link rel="modulepreload" href="js/classes.js">
   <link rel="modulepreload" href="js/bookings.js">
@@ -149,7 +151,35 @@
       <div class="col-2"></div>
     </div>
 
-    <div id="classes-container"></div>
+    <p id="schedule-status" class="visually-hidden" role="status" aria-live="polite">Órarend betöltése...</p>
+    <!-- Csontváz: fix magasságú helyőrző, amíg az órarend meg nem jön (a JS lecseréli) -->
+    <div id="classes-container" tabindex="-1" aria-busy="true">
+      <div class="schedule-skeleton" aria-hidden="true">
+        <div class="schedule-date-header schedule-skeleton-header mt-3">&nbsp;</div>
+        <div class="bg-white border border-top-0 rounded-bottom mb-2">
+        <div class="schedule-row schedule-skeleton-row px-3">
+          <span class="sk-block sk-avatar"></span>
+          <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
+          <span class="sk-block sk-btn"></span>
+        </div>
+        <div class="schedule-row schedule-skeleton-row px-3">
+          <span class="sk-block sk-avatar"></span>
+          <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
+          <span class="sk-block sk-btn"></span>
+        </div>
+        <div class="schedule-row schedule-skeleton-row px-3">
+          <span class="sk-block sk-avatar"></span>
+          <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
+          <span class="sk-block sk-btn"></span>
+        </div>
+        <div class="schedule-row schedule-skeleton-row px-3">
+          <span class="sk-block sk-avatar"></span>
+          <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
+          <span class="sk-block sk-btn"></span>
+        </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Rövid bemutatkozás a keresőknek, az órarend alatt -->
     <section class="text-center text-muted small mt-5 mx-auto" style="max-width:44rem">
@@ -173,347 +203,762 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module">
-    import { auth, onAuthStateChanged } from './js/firebase-config.js';
-    import { getUpcomingClasses, getClassTypes, getScheduleAvatar } from './js/classes.js';
-    import { bookClass, getUserBookings, getUserBookingForClass, cancelBooking } from './js/bookings.js';
-    import { joinWaitlist, leaveWaitlist, getUserWaitlistEntries, checkWaitlistPromotions, watchWaitlistedClasses } from './js/waitlist.js';
-    import { initNavbar, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
-
-    initNavbar();
+    // Az órarend két lépésben jelenik meg (S3): a legutóbbi pillanatkép a
+    // localStorage-ból azonnal, a friss adat a Firebase betöltése után. Ezért
+    // itt statikusan csak Firebase nélküli modul töltődik be; a Firebase-es
+    // modulokat dinamikus import hozza (a modulepreload előre letölti őket).
+    import { escapeHtml, formatDate } from './js/format.js';
+    import {
+      readScheduleSnapshot, writeScheduleSnapshot, isUpcoming,
+      getEndTime, getDayOfWeek, rowAction, mergeFreshClasses
+    } from './js/schedule-state.js';
 
     const container        = document.getElementById('classes-container');
+    const statusEl         = document.getElementById('schedule-status');
     const filterType       = document.getElementById('filter-type');
     const filterInstructor = document.getElementById('filter-instructor');
     const dayCheckboxes    = document.querySelectorAll('.day-filter');
+    const SKELETON_HTML    = container.innerHTML;
+    const FALLBACK_AVATAR  = 'img/szonja.png';
+    const PHONE_HTML = '<a href="tel:+36206658466" class="text-nowrap" style="color:inherit">+36 20 665 8466</a>';
+    const AUTO_RETRY_MS = 5000;
+    const STALE_AFTER_MS = 5 * 60 * 1000;
 
-    let allClasses = [], currentUser = null, classTypes = [];
-    let loadFailed = false; // az utolsó letöltés nem sikerült: a lista nem érvényes
-    let unwatchWaitlist = null;
+    // ── Állapot ─────────────────────────────────────────────
+    // phase: 'skeleton' | 'snapshot' | 'live' | 'snapshot-failed' | 'error'
+    const emptyUserData = (uid) => ({ uid, status: uid ? 'loading' : 'idle', bookings: new Map(), waitlist: new Map() });
+    const state = {
+      phase: 'skeleton',
+      classes: [], classTypes: [],
+      savedAt: 0,          // a látható pillanatkép ideje
+      lastLiveAt: 0,       // az utolsó sikeres élő betöltés indulása
+      loading: false,      // élő betöltés folyamatban
+      refreshError: false, // élő adat látszik, de a frissítés nem sikerült (K1)
+      photoUrl: FALLBACK_AVATAR,
+      authKnown: false, user: null,
+      userData: emptyUserData(null),
+      userRev: 0,          // helyi módosítás (művelet) számlálója
+      pending: new Map(),  // classId -> 'book' | 'cancel' | 'wl-join' | 'wl-leave'
+      liveGen: 0, authGen: 0, userGen: 0, watchGen: 0,
+      unwatch: null,
+      promoShownFor: new Set()
+    };
+    let livePromise = null;
+    let userPromise = null, userPromiseKey = '';
+    let autoRetryTimer = null, autoRetryUsed = false;
+    let resolveLiveReady;
+    const liveReady = new Promise(r => { resolveLiveReady = r; });
 
-    // Oktatói fotó: a közös avatárból egyetlen blob: cím készül, minden sor erre
-    // hivatkozik (a HTML-be nem kerül data URL). Tartalék: a statikus kép.
-    const FALLBACK_AVATAR = 'img/szonja.png';
-    let avatarSrc = FALLBACK_AVATAR;
-    async function loadAvatar() {
-      if (avatarSrc !== FALLBACK_AVATAR) return; // laponként egyszer
-      try {
-        const dataUrl = await getScheduleAvatar();
-        if (!dataUrl.startsWith('data:image/')) return;
-        const blob = await (await fetch(dataUrl)).blob();
-        avatarSrc = URL.createObjectURL(blob);
-      } catch { /* marad a tartalék kép */ }
-    }
-
-    onAuthStateChanged(auth, async (user) => {
-      currentUser = user;
-      if (unwatchWaitlist) { unwatchWaitlist(); unwatchWaitlist = null; }
-      await loadClasses();
-      await startUserFeatures();
-    });
-
-    // Bejelentkezett vendégnél: felszabadult helyek jelzése és várólista-figyelő.
-    async function startUserFeatures() {
-      const user = currentUser;
-      if (user && allClasses.length && !unwatchWaitlist) {
-        try {
-          const promos = await checkWaitlistPromotions(user.uid, allClasses);
-          for (const p of promos) {
-            showToast(`Felszabadult hely: ${p.classData.title} (${p.classData.date})! Foglald le az órarendben!`, 'warning');
+    // ── Firebase-es modulok (dinamikusan) ────────────────────
+    let modsPromise = null, modsInitDone = false;
+    let M = null; // a betöltött modulok (kattintáskor már biztosan megvannak)
+    function mods() {
+      if (!modsPromise) {
+        modsPromise = Promise.all([
+          import('./js/firebase-config.js'), import('./js/classes.js'), import('./js/bookings.js'),
+          import('./js/waitlist.js'), import('./js/ui.js')
+        ]).then(([cfg, classes, bookings, waitlist, ui]) => {
+          const m = { ...cfg, ...classes, ...bookings, ...waitlist, ...ui };
+          M = m;
+          if (!modsInitDone) {
+            modsInitDone = true;
+            m.initNavbar();
+            m.onAuthStateChanged(m.auth, onAuth);
+            loadAvatar(m);
           }
-        } catch (e) { /* silent */ }
-
-        try {
-          unwatchWaitlist = await watchWaitlistedClasses(user.uid, async (entry, cls) => {
-            showToast(`Felszabadult egy hely: ${entry.classTitle} (${entry.classDate})! Foglald le most!`, 'warning');
-            await refreshClasses();
-          });
-        } catch (e) { /* silent */ }
+          return m;
+        }).catch(err => { modsPromise = null; throw err; });
       }
+      return modsPromise;
     }
 
-    // Újratöltés egy művelet után (foglalás, lemondás, várólista). Nem dob hibát,
-    // így a művelet sikerüzenete nem fordul át hibába, ha csak a frissítés akad el.
-    async function refreshClasses() {
-      try {
-        allClasses = await getUpcomingClasses();
-        loadFailed = false;
-      } catch (err) {
-        console.warn('Az órarend frissítése sikertelen:', err);
-        loadFailed = true;
-      }
-      await safeRender();
+    // ── Tároló ──────────────────────────────────────────────
+    // Ha a böngésző tiltja a localStorage-t (adatvédelmi beállítás), az
+    // órarend akkor is működjön, csak a szűrők nem maradnak meg.
+    const safeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+    const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* tiltott tároló */ } };
+    const safeRemove = (k) => { try { localStorage.removeItem(k); } catch { /* tiltott tároló */ } };
+
+    // ── Szűrők ──────────────────────────────────────────────
+    // A mentett szűrők: a napok azonnal, a két lenyíló akkor, amikor az opció megjelenik.
+    const savedFilters = {
+      type: safeGet('schedule-filter-type'),
+      instructor: safeGet('schedule-filter-instructor')
+    };
+    try {
+      const d = JSON.parse(safeGet('schedule-filter-days'));
+      if (Array.isArray(d)) dayCheckboxes.forEach(cb => { cb.checked = d.includes(Number(cb.value)); });
+    } catch { /* hibás mentés: marad az alapérték */ }
+
+    function setOptions(select, placeholder, items, savedKey) {
+      const current = select.value;
+      select.innerHTML = `<option value="all">${placeholder}</option>` +
+        items.map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join('');
+      const has = (v) => v && [...select.options].some(o => o.value === v);
+      const saved = savedFilters[savedKey];
+      if (has(saved)) { select.value = saved; savedFilters[savedKey] = null; }
+      else select.value = has(current) ? current : 'all';
     }
 
-    const safeRender = () => renderClasses().catch(() => {});
-    filterType.addEventListener('change', () => { localStorage.setItem('schedule-filter-type', filterType.value); safeRender(); });
-    filterInstructor.addEventListener('change', () => { localStorage.setItem('schedule-filter-instructor', filterInstructor.value); safeRender(); });
+    function populateFilters() {
+      setOptions(filterType, 'Foglalkozások kiválasztása',
+        state.classTypes.map(t => [t.value, t.label]), 'type');
+      const instructors = [...new Set(state.classes.map(c => c.instructorName).filter(Boolean))];
+      setOptions(filterInstructor, 'Oktatók kiválasztása', instructors.map(n => [n, n]), 'instructor');
+    }
+
+    filterType.addEventListener('change', () => {
+      savedFilters.type = null;
+      safeSet('schedule-filter-type', filterType.value); render();
+    });
+    filterInstructor.addEventListener('change', () => {
+      savedFilters.instructor = null;
+      safeSet('schedule-filter-instructor', filterInstructor.value); render();
+    });
     dayCheckboxes.forEach(cb => cb.addEventListener('change', () => {
-      localStorage.setItem('schedule-filter-days', JSON.stringify([...dayCheckboxes].filter(c => c.checked).map(c => Number(c.value))));
-      safeRender();
+      safeSet('schedule-filter-days', JSON.stringify([...dayCheckboxes].filter(c => c.checked).map(c => Number(c.value))));
+      render();
     }));
-
-    async function loadClasses() {
-      showLoading(container);
-      try {
-        const [classes, types] = await Promise.all([
-          getUpcomingClasses(), getClassTypes(), loadAvatar()
-        ]);
-        allClasses = classes;
-        classTypes = types;
-        loadFailed = false;
-        populateInstructorFilter();
-        populateTypeFilter();
-        // Restore saved filters from localStorage
-        const savedType = localStorage.getItem('schedule-filter-type');
-        const savedInstructor = localStorage.getItem('schedule-filter-instructor');
-        const savedDays = localStorage.getItem('schedule-filter-days');
-        if (savedType && [...filterType.options].some(o => o.value === savedType)) filterType.value = savedType;
-        if (savedInstructor && [...filterInstructor.options].some(o => o.value === savedInstructor)) filterInstructor.value = savedInstructor;
-        if (savedDays) { try { const d = JSON.parse(savedDays); dayCheckboxes.forEach(cb => { cb.checked = d.includes(Number(cb.value)); }); } catch {} }
-        renderClasses();
-        return true;
-      } catch (err) {
-        console.error('Órák betöltése sikertelen:', err);
-        loadFailed = true;
-        showLoadError();
-        return false;
-      }
-    }
-
-    // Hibaállapot: az „Újrapróbálom" csak az órarendet tölti újra, nem az oldalt.
-    function showLoadError() {
-      container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)">
-        <p class="fw-medium mb-1">Az órarendet most nem sikerült betölteni.</p>
-        <p class="small mb-3">Próbáld újra, vagy hívj minket: <a href="tel:+36206658466" class="text-nowrap" style="color:inherit">+36 20 665 8466</a></p>
-        <button type="button" class="btn btn-sage-outline schedule-retry-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px">Újrapróbálom</button>
-      </div>`;
-      container.querySelector('.schedule-retry-btn').addEventListener('click', async () => {
-        if (await loadClasses()) await startUserFeatures();
-      });
-    }
 
     function resetFilters() {
       filterType.value = 'all';
       filterInstructor.value = 'all';
       dayCheckboxes.forEach(cb => { cb.checked = true; });
-      ['schedule-filter-type', 'schedule-filter-instructor', 'schedule-filter-days'].forEach(k => localStorage.removeItem(k));
-      safeRender();
+      savedFilters.type = savedFilters.instructor = null;
+      ['schedule-filter-type', 'schedule-filter-instructor', 'schedule-filter-days'].forEach(safeRemove);
+      render();
     }
 
-    function populateTypeFilter() {
-      const current = filterType.value;
-      filterType.innerHTML = '<option value="all">Foglalkozások kiválasztása</option>';
-      classTypes.forEach(t => {
-        filterType.innerHTML += `<option value="${escapeHtml(t.value)}">${escapeHtml(t.label)}</option>`;
-      });
-      filterType.value = current;
+    // ── Stúdiófotó (K3, A3) ──────────────────────────────────
+    // Laponként egyszer olvassuk, és nem várja meg az órarend: addig a
+    // tartalék kép látszik, utána a már kirajzolt sorokban is kicseréljük.
+    async function loadAvatar(m) {
+      try {
+        const dataUrl = await m.getScheduleAvatar();
+        if (!dataUrl || !dataUrl.startsWith('data:image/')) return;
+        const blob = await (await fetch(dataUrl)).blob();
+        state.photoUrl = URL.createObjectURL(blob);
+        container.querySelectorAll('img.instructor-avatar').forEach(img => { img.src = state.photoUrl; });
+      } catch { /* marad a tartalék kép */ }
     }
 
-    function populateInstructorFilter() {
-      const instructors = [...new Set(allClasses.map(c => c.instructorName).filter(Boolean))];
-      filterInstructor.innerHTML = '<option value="all">Oktatók kiválasztása</option>';
-      instructors.forEach(n => { filterInstructor.innerHTML += `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`; });
+    // ── Kirajzolás (szinkron, hálózat nélkül) ────────────────
+    // A képernyőolvasónak szóló állapot csak akkor változik, ha az órarend
+    // állapota más lett (nem minden kirajzoláskor), így a művelet eredménye
+    // (announceAction) nem íródik felül rögtön.
+    let lastStatus = statusEl.textContent;
+    function announce(text) {
+      if (text === lastStatus) return;
+      lastStatus = text;
+      statusEl.textContent = text;
+    }
+    let announceTimer = null;
+    function announceAction(text) {
+      // Ugyanaz a szöveg kétszer egymás után is elhangozzon: előbb kiürítjük.
+      clearTimeout(announceTimer);
+      statusEl.textContent = '';
+      lastStatus = text;
+      announceTimer = setTimeout(() => { statusEl.textContent = text; }, 60);
     }
 
-    function getEndTime(s, dur) {
-      const [h, m] = s.split(':').map(Number);
-      const t = h * 60 + m + (parseInt(dur) || 60);
-      return `${String(Math.floor(t/60)%24).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;
+    // A fókusz egy sor gombján: melyik óra, melyik sorváltozat (asztali vagy mobil).
+    function rowFocusKey(el) {
+      const row = el?.closest?.('.schedule-row[data-row-id]');
+      if (!row || !container.contains(row) || !el.classList.contains('schedule-action-btn')) return null;
+      return { id: row.dataset.rowId, variant: row.dataset.rowVariant };
     }
-
-    function getDayOfWeek(d) { return new Date(d+'T00:00:00').getDay(); }
+    // Visszaállítja a fókuszt ugyanannak az órának a gombjára, ha nincs ilyen
+    // (vagy tiltott), a konténerre.
+    function restoreFocus(key) {
+      if (!key) return;
+      const btn = [...container.querySelectorAll('.schedule-row[data-row-id]')]
+        .find(r => r.dataset.rowId === key.id && r.dataset.rowVariant === key.variant)
+        ?.querySelector('.schedule-action-btn');
+      if (btn && !btn.disabled) btn.focus({ preventScroll: true });
+      else container.focus({ preventScroll: true });
+    }
 
     function getTypeName(t) {
-      const found = classTypes.find(ct => ct.value === t);
+      const found = state.classTypes.find(ct => ct.value === t);
       return found ? escapeHtml(found.label) : (escapeHtml(t) || 'Pilates');
     }
 
-    let currentRenderId = 0;
+    function formatSavedAt(ms) {
+      return new Date(ms).toLocaleString('hu-HU', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
 
-    async function renderClasses() {
-      const myRenderId = ++currentRenderId;
+    function errorHtml() {
+      return `<div class="text-center py-5" style="color:var(--sage-700)">
+        <p class="fw-medium mb-1">Az órarendet most nem sikerült betölteni.</p>
+        <p class="small mb-3">Próbáld újra, vagy hívj minket: ${PHONE_HTML}</p>
+        <button type="button" class="btn btn-sage-outline schedule-retry-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px" data-schedule-retry>Újrapróbálom</button>
+      </div>`;
+    }
 
-      if (loadFailed) { showLoadError(); return; }
+    function bannerHtml(ms) {
+      const when = ms ? ` Ez a legutóbb betöltött állapot (${escapeHtml(formatSavedAt(ms))}), a szabad helyek eltérhetnek.` : ' A szabad helyek eltérhetnek.';
+      return `<div class="schedule-stale-banner rounded border px-3 py-2 mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <p class="small mb-0">Nem sikerült frissíteni az órarendet.${when} Kérdésed van? Hívj: ${PHONE_HTML}</p>
+        <button type="button" class="btn btn-sage-outline schedule-retry-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px" data-schedule-retry>Újrapróbálom</button>
+      </div>`;
+    }
 
-      if (!allClasses.length) {
-        container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)">
+    const EMPTY_HTML = `<div class="text-center py-5" style="color:var(--sage-700)">
           <p class="fw-medium mb-1">Jelenleg nincs meghirdetett óra.</p>
-          <p class="small mb-0">Nézz vissza hamarosan, vagy kövess minket az <a href="https://www.instagram.com/balancestudio_esztergom/" target="_blank" rel="noopener" style="color:inherit">Instagramon</a>. Kérdésed van? Hívj: <a href="tel:+36206658466" class="text-nowrap" style="color:inherit">+36 20 665 8466</a></p>
+          <p class="small mb-0">Nézz vissza hamarosan, vagy kövess minket az <a href="https://www.instagram.com/balancestudio_esztergom/" target="_blank" rel="noopener" style="color:inherit">Instagramon</a>. Kérdésed van? Hívj: ${PHONE_HTML}</p>
         </div>`;
-        return;
-      }
 
-      const typeVal = filterType.value;
-      const instrVal = filterInstructor.value;
-      const activeDays = new Set([...dayCheckboxes].filter(cb => cb.checked).map(cb => Number(cb.value)));
-
-      let filtered = allClasses.filter(c => {
-        if (typeVal !== 'all' && c.type !== typeVal) return false;
-        if (instrVal !== 'all' && c.instructorName !== instrVal) return false;
-        if (!activeDays.has(getDayOfWeek(c.date))) return false;
-        return true;
-      });
-
-      if (!filtered.length) {
-        container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)">
+    const NO_MATCH_HTML = `<div class="text-center py-5" style="color:var(--sage-700)">
           <p class="fw-medium mb-3">Egy óra sem felel meg a beállított szűrőknek.</p>
-          <button type="button" class="btn btn-sage-outline schedule-reset-filters-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px">Szűrők törlése</button>
+          <button type="button" class="btn btn-sage-outline schedule-reset-filters-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px" data-schedule-reset>Szűrők törlése</button>
         </div>`;
-        container.querySelector('.schedule-reset-filters-btn').addEventListener('click', resetFilters);
-        return;
+
+    // Egy sor gombja. Csak az élő, aktív állapot kap data-action attribútumot.
+    const ACTION_CLASS = {
+      book: 'btn-sage book-btn',
+      cancel: 'btn-outline-secondary cancel-btn',
+      'wl-join': 'btn-sage-outline waitlist-join-btn',
+      'wl-leave': 'btn-outline-warning waitlist-leave-btn'
+    };
+    function actionHtml(cls, a) {
+      const title = a.title ? ` title="${escapeHtml(a.title)}"` : '';
+      if (a.kind === 'login') return `<a href="${escapeHtml(a.href)}" class="btn btn-sm btn-sage schedule-action-btn">${escapeHtml(a.label)}</a>`;
+      if (a.kind === 'booked') {
+        return `<button type="button" class="btn btn-sm btn-outline-secondary schedule-action-btn" disabled${title}>${escapeHtml(a.label)}</button>`;
       }
-
-      const grouped = {};
-      filtered.forEach(c => { (grouped[c.date] ??= []).push(c); });
-
-      // A felhasználó foglalásai és várólistás bejegyzései egy-egy
-      // lekérdezéssel, párhuzamosan (nem óránként külön, egymás után).
-      const bookingByClass = new Map();
-      const waitlistByClass = new Map();
-      if (currentUser) {
-        const uid = currentUser.uid;
-        const [bookingsRes, waitlistRes] = await Promise.allSettled([
-          getUserBookings(uid),
-          getUserWaitlistEntries(uid)
-        ]);
-        if (bookingsRes.status === 'fulfilled') {
-          bookingsRes.value.forEach(b => bookingByClass.set(b.classId, b));
-        } else {
-          // Tartalék: óránkénti lekérdezés, de párhuzamosan
-          const found = await Promise.all(filtered.map(c => getUserBookingForClass(uid, c.id).catch(() => null)));
-          found.forEach((b, i) => { if (b) bookingByClass.set(filtered[i].id, b); });
-        }
-        if (waitlistRes.status === 'fulfilled') {
-          waitlistRes.value.forEach(e => waitlistByClass.set(e.classId, e));
-        } // ha a várólista nem töltődik be, a feliratkozás gomb látszik
+      // Átmeneti állapot („Frissítés...", „Foglalás..."): aria-disabled, nem
+      // disabled, hogy a billentyűzet fókusza a gombon maradhasson. Nincs
+      // data-action, így a kattintás hatástalan.
+      if (a.disabled) {
+        return `<button type="button" class="btn btn-sm btn-outline-secondary schedule-btn-wait schedule-action-btn" aria-disabled="true"${title}>${escapeHtml(a.label)}</button>`;
       }
+      const wl = a.waitlistId ? ` data-waitlist-id="${escapeHtml(a.waitlistId)}"` : '';
+      return `<button type="button" class="btn btn-sm ${ACTION_CLASS[a.kind]} schedule-action-btn" data-action="${a.action}" data-class-id="${escapeHtml(cls.id)}"${wl}${title}>${escapeHtml(a.label)}</button>`;
+    }
 
-      let html = '';
-      for (const [date, classes] of Object.entries(grouped)) {
-        html += `<div class="schedule-date-header mt-3">${formatDate(date)}</div><div class="bg-white border border-top-0 rounded-bottom mb-2">`;
-        for (const cls of classes) {
-          const isFull = cls.currentBookings >= cls.maxCapacity;
-          const free = cls.maxCapacity - cls.currentBookings;
-          const end = getEndTime(cls.startTime, cls.duration);
-          const userBooking = currentUser ? (bookingByClass.get(cls.id) || null) : null;
+    // Egy órasor HTML-je (asztali és mobil változat). A sor kinézete csak itt van.
+    function rowHtml(cls, a) {
+      const isFull = Number(cls.currentBookings) >= Number(cls.maxCapacity);
+      const free = Number(cls.maxCapacity) - Number(cls.currentBookings);
+      const end = getEndTime(cls.startTime, cls.duration);
+      let statusHtml, statusClass;
+      if (isFull) { statusHtml = 'Minden hely betelt!'; statusClass = 'text-danger'; }
+      else if (free <= 2) { statusHtml = `${free} szabad hely!`; statusClass = 'text-danger'; }
+      else { statusHtml = `${free} szabad hely`; statusClass = 'text-success'; }
+      const actionBtn = actionHtml(cls, a);
+      const img = escapeHtml(state.photoUrl);
+      const name = escapeHtml(cls.instructorName);
 
-          let statusHtml, statusClass;
-          if (isFull) { statusHtml = 'Minden hely betelt!'; statusClass = 'text-danger'; }
-          else if (free <= 2) { statusHtml = `${free} szabad hely!`; statusClass = 'text-danger'; }
-          else { statusHtml = `${free} szabad hely`; statusClass = 'text-success'; }
-
-          const waitlistEntry = (isFull && !userBooking) ? waitlistByClass.get(cls.id) || null : null;
-
-          let actionBtn;
-          if (currentUser) {
-            if (userBooking) {
-              const classStart = new Date(`${cls.date}T${cls.startTime || '00:00'}`);
-              const now = new Date();
-              const hoursUntil = (classStart - now) / 3600000;
-              const bookedAtMs = userBooking.bookedAt?.toDate ? userBooking.bookedAt.toDate().getTime() : 0;
-              const minsSinceBooking = (now.getTime() - bookedAtMs) / 60000;
-              const graceWindow = bookedAtMs > 0 && minsSinceBooking < 5;
-              const canCancel = hoursUntil > 48 || graceWindow;
-              if (canCancel && graceWindow && hoursUntil <= 48) {
-                const minsLeft = Math.max(0, Math.ceil(5 - minsSinceBooking));
-                actionBtn = `<button class="btn btn-sm btn-outline-secondary cancel-btn" data-booking-id="${userBooking.id}" data-class-id="${cls.id}">Lemondás (${minsLeft} perc)</button>`;
-              } else if (canCancel) {
-                actionBtn = `<button class="btn btn-sm btn-outline-secondary cancel-btn" data-booking-id="${userBooking.id}" data-class-id="${cls.id}">Lemondás</button>`;
-              } else {
-                actionBtn = `<button class="btn btn-sm btn-outline-secondary" disabled title="Lemondás már nem lehetséges (48 órán belül)">Foglalva</button>`;
-              }
-            } else if (isFull && waitlistEntry) {
-              actionBtn = `<button class="btn btn-sm btn-outline-warning waitlist-leave-btn" data-waitlist-id="${escapeHtml(waitlistEntry.id)}" title="Kattints a leiratkozáshoz">Várólistán vagy</button>`;
-            } else if (isFull) {
-              actionBtn = `<button class="btn btn-sm btn-sage-outline waitlist-join-btn" data-class-id="${cls.id}" title="Emailt küldünk, ha felszabadul egy hely">Várólistára</button>`;
-            } else {
-              actionBtn = `<button class="btn btn-sm btn-sage book-btn" data-class-id="${cls.id}">Foglalás</button>`;
-            }
-          } else {
-            actionBtn = `<a href="login.html" class="btn btn-sm btn-sage">Bejelentkezés</a>`;
-          }
-
-          const instructorImg = avatarSrc;
-
-          // Desktop
-          html += `<div class="schedule-row d-none d-md-flex align-items-center row px-3">
-            <div class="col-1 d-flex justify-content-center"><img src="${escapeHtml(instructorImg)}" alt="${escapeHtml(cls.instructorName)}" class="instructor-avatar" width="44" height="44"></div>
-            <div class="col-2 fw-medium">${escapeHtml(cls.instructorName)}</div>
+      const rid = escapeHtml(cls.id);
+      return `<div class="schedule-row d-none d-md-flex align-items-center row px-3" data-row-id="${rid}" data-row-variant="desktop">
+            <div class="col-1 d-flex justify-content-center"><img src="${img}" alt="${name}" class="instructor-avatar" width="44" height="44"></div>
+            <div class="col-2 fw-medium">${name}</div>
             <div class="col-3"><div class="fw-semibold">${escapeHtml(cls.startTime)} - ${end}</div><div class="small fw-semibold ${statusClass}">${statusHtml}</div></div>
             <div class="col-4"><div>${getTypeName(cls.type)}</div>${cls.title?`<div class="text-muted small">${escapeHtml(cls.title)}</div>`:''}</div>
             <div class="col-2 text-end">${actionBtn}</div>
-          </div>`;
-
-          // Mobile
-          html += `<div class="schedule-row d-md-none px-3">
+          </div>
+          <div class="schedule-row d-md-none px-3" data-row-id="${rid}" data-row-variant="mobile">
             <div class="d-flex align-items-center gap-3">
-              <img src="${escapeHtml(instructorImg)}" alt="${escapeHtml(cls.instructorName)}" class="instructor-avatar flex-shrink-0" width="44" height="44">
+              <img src="${img}" alt="${name}" class="instructor-avatar flex-shrink-0" width="44" height="44">
               <div class="flex-grow-1">
-                <div class="fw-medium">${escapeHtml(cls.instructorName)}</div>
+                <div class="fw-medium">${name}</div>
                 <div class="small text-muted">${escapeHtml(cls.startTime)} - ${end} · ${getTypeName(cls.type)}</div>
                 <div class="small fw-semibold ${statusClass}">${statusHtml}</div>
               </div>
               <div class="flex-shrink-0">${actionBtn}</div>
             </div>
           </div>`;
-        }
-        html += '</div>';
-      }
-      
-      if (myRenderId !== currentRenderId) return;
-      
-      container.innerHTML = html;
+    }
 
-      container.querySelectorAll('.book-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const cls = allClasses.find(c => c.id === btn.dataset.classId);
-          if (!cls) return;
-          btn.disabled = true; btn.textContent = 'Foglalás...';
-          try {
-            await bookClass(currentUser, cls);
-            showToast('Sikeresen foglaltál!', 'success');
-            await refreshClasses();
-          } catch (err) { showToast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Foglalás'; }
-        });
-      });
+    // Bejelentkezve a saját foglalások nem töltődtek be.
+    function userError() {
+      const u = state.user, d = state.userData;
+      return !!u && d.uid === u.uid && d.status === 'error';
+    }
 
-      container.querySelectorAll('.cancel-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          if (!await showConfirm('Biztosan le szeretnéd mondani a foglalásod?')) return;
-          btn.disabled = true; btn.textContent = 'Lemondás...';
-          try {
-            await cancelBooking(btn.dataset.bookingId);
-            showToast('Foglalás lemondva.', 'info');
-            await refreshClasses();
-          } catch (err) { showToast('Hiba a lemondás során.', 'error'); btn.disabled = false; btn.textContent = 'Lemondás'; }
-        });
-      });
+    function userReady() {
+      const u = state.user, d = state.userData;
+      return !!u && d.status === 'ready' && d.uid === u.uid;
+    }
 
-      container.querySelectorAll('.waitlist-join-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const cls = allClasses.find(c => c.id === btn.dataset.classId);
-          if (!cls) return;
-          btn.disabled = true; btn.textContent = 'Feliratkozás...';
-          try {
-            await joinWaitlist(currentUser, cls);
-            showToast('Feliratkoztál a várólistára! Emailt küldünk, ha felszabadul egy hely.', 'success');
-            await refreshClasses();
-          } catch (err) { showToast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Várólistára'; }
-        });
-      });
-
-      container.querySelectorAll('.waitlist-leave-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          if (!await showConfirm('Leiratkozol a várólistáról?')) return;
-          btn.disabled = true;
-          try {
-            await leaveWaitlist(btn.dataset.waitlistId);
-            showToast('Leiratkoztál a várólistáról.', 'info');
-            await refreshClasses();
-          } catch (err) { showToast('Hiba történt.', 'error'); btn.disabled = false; }
-        });
+    function actionFor(cls, now = Date.now()) {
+      const d = state.userData;
+      const ready = userReady();
+      return rowAction(cls, {
+        // Újrapróbálás közben a régi lista „Frissítés..." gombokkal látszik.
+        phase: state.loading && state.phase === 'snapshot-failed' ? 'snapshot' : state.phase,
+        authKnown: state.authKnown,
+        signedIn: !!state.user,
+        userStatus: ready ? 'ready' : (d.uid === state.user?.uid && d.status === 'error' ? 'error' : 'loading'),
+        booking: ready ? d.bookings.get(cls.id) || null : null,
+        waitlistEntry: ready ? d.waitlist.get(cls.id) || null : null,
+        pendingKind: state.pending.get(cls.id) || null,
+        now
       });
     }
+
+    function showSkeleton() {
+      if (!container.querySelector('.schedule-skeleton')) container.innerHTML = SKELETON_HTML;
+      container.setAttribute('aria-busy', 'true');
+      announceState('skeleton', 'Órarend betöltése...');
+    }
+
+    function render() {
+      const focusKey = rowFocusKey(document.activeElement);
+      const focusWasInside = container.contains(document.activeElement) && document.activeElement !== container;
+      renderInner();
+      if (focusKey) restoreFocus(focusKey);
+      else if (focusWasInside && !container.contains(document.activeElement)) container.focus({ preventScroll: true });
+    }
+
+    function renderInner() {
+      const now = Date.now();
+      const { phase } = state;
+      // Betöltés közben a hibaállapot nem rajzolódik vissza (szűrőváltáskor sem).
+      if (phase === 'skeleton' || (phase === 'error' && state.loading)) return showSkeleton();
+      container.setAttribute('aria-busy', 'false');
+      if (phase === 'error') {
+        container.innerHTML = errorHtml();
+        return announceState('error', 'Az órarendet most nem sikerült betölteni.');
+      }
+
+      const showBanner = !state.loading && (phase === 'snapshot-failed' || (phase === 'live' && (state.refreshError || userError())));
+      const banner = showBanner ? bannerHtml(phase === 'live' ? state.lastLiveAt : state.savedAt) : '';
+      const upcoming = state.classes.filter(c => isUpcoming(c, now));
+
+      if (!upcoming.length) {
+        if (phase === 'live') {
+          container.innerHTML = banner + EMPTY_HTML;
+          return showBanner ? announceState('banner', 'Nem sikerült frissíteni az órarendet.') : announceState('empty', 'Jelenleg nincs meghirdetett óra.');
+        }
+        // A pillanatkép közben teljesen elavult: nincs mit mutatni.
+        if (phase === 'snapshot') return showSkeleton();
+        container.innerHTML = errorHtml();
+        return announceState('error', 'Az órarendet most nem sikerült betölteni.');
+      }
+
+      const typeVal = filterType.value;
+      const instrVal = filterInstructor.value;
+      const activeDays = new Set([...dayCheckboxes].filter(cb => cb.checked).map(cb => Number(cb.value)));
+      const filtered = upcoming.filter(c => {
+        if (typeVal !== 'all' && c.type !== typeVal) return false;
+        if (instrVal !== 'all' && c.instructorName !== instrVal) return false;
+        return activeDays.has(getDayOfWeek(c.date));
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = banner + NO_MATCH_HTML;
+        return showBanner ? announceState('banner', 'Nem sikerült frissíteni az órarendet.') : announceState('nomatch', 'Egy óra sem felel meg a beállított szűrőknek.');
+      }
+
+      const grouped = {};
+      filtered.forEach(c => { (grouped[c.date] ??= []).push(c); });
+      let html = banner;
+      for (const [date, classes] of Object.entries(grouped)) {
+        html += `<div class="schedule-date-header mt-3">${formatDate(date)}</div><div class="bg-white border border-top-0 rounded-bottom mb-2">`;
+        for (const cls of classes) html += rowHtml(cls, actionFor(cls, now));
+        html += '</div>';
+      }
+      container.innerHTML = html;
+
+      if (showBanner) announceState('banner', 'Nem sikerült frissíteni az órarendet.');
+      else if (phase === 'live' && !state.loading) announceState('rows', 'Az órarend betöltődött.');
+      else announceState('refreshing', 'Az órarend frissítése folyamatban.');
+    }
+
+    // A sorok állapotának bemondása csak állapotváltáskor (nem minden kirajzoláskor).
+    let lastStateKind = '';
+    function announceState(kind, text) {
+      if (kind === lastStateKind) return;
+      lastStateKind = kind;
+      announce(text);
+    }
+
+    // ── Élő betöltés ────────────────────────────────────────
+    // Nem vár a bejelentkezési állapotra (S4.5). Egyszerre csak egy fut.
+    function loadLive() {
+      if (livePromise) return livePromise;
+      const gen = ++state.liveGen;
+      state.loading = true;
+      if (autoRetryTimer) { clearTimeout(autoRetryTimer); autoRetryTimer = null; }
+      render();
+      livePromise = (async () => {
+        const startedAt = Date.now();
+        try {
+          const m = await mods();
+          // A fotó nem része ennek (K3), és a hiba itt is hiba (S8: fromCache).
+          const [classes, types] = await Promise.all([m.getUpcomingClasses(), m.getClassTypes()]);
+          if (gen !== state.liveGen) return;
+          state.classes = mergeFresh(classes, startedAt);
+          state.classTypes = types;
+          state.phase = 'live';
+          state.lastLiveAt = startedAt;
+          state.refreshError = false;
+          state.loading = false;
+          // Az egyszeri automatikus újrapróba újra élesedik, ha minden rendben.
+          if (!userError()) autoRetryUsed = false;
+          writeScheduleSnapshot(state.classes, types, startedAt);
+          populateFilters();
+          render();
+          resolveLiveReady();
+          maybeShowPromotions();
+        } catch (err) {
+          if (gen !== state.liveGen) return;
+          console.error('Órák betöltése sikertelen:', err);
+          state.loading = false;
+          if (state.phase === 'live') state.refreshError = true;
+          else if (state.phase === 'snapshot' || state.phase === 'snapshot-failed') state.phase = 'snapshot-failed';
+          else state.phase = 'error';
+          render();
+          scheduleAutoRetry();
+        } finally {
+          if (gen === state.liveGen) livePromise = null;
+        }
+      })();
+      return livePromise;
+    }
+
+    // A teljes frissítés: órák és (bejelentkezve) a saját adatok.
+    function retryAll() {
+      loadLive();
+      const u = state.user;
+      if (u && state.userData.uid === u.uid) loadUserData(u.uid, state.authGen, { force: true });
+    }
+
+    // K2: a hibából egyszer magától is újrapróbál, és a kapcsolat visszatértekor.
+    function needsRetry() {
+      return state.phase === 'error' || state.phase === 'snapshot-failed' || (state.phase === 'live' && (state.refreshError || userError()));
+    }
+    function scheduleAutoRetry() {
+      if (autoRetryUsed || autoRetryTimer) return;
+      autoRetryUsed = true;
+      autoRetryTimer = setTimeout(() => { autoRetryTimer = null; if (needsRetry()) retryAll(); }, AUTO_RETRY_MS);
+    }
+    window.addEventListener('online', () => { if (needsRetry() && !state.loading) retryAll(); });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || state.loading) return;
+      // Hibából (error, snapshot-failed, sáv) a fülre visszatérve is újrapróbál.
+      if (needsRetry()) retryAll();
+      else if (state.lastLiveAt && Date.now() - state.lastLiveAt > STALE_AFTER_MS) retryAll();
+    });
+
+    // ── Bejelentkezés és saját adatok (S4) ───────────────────
+    function onAuth(user) {
+      const prevUid = state.user?.uid ?? null;
+      const newUid = user?.uid ?? null;
+      const first = !state.authKnown;
+      state.user = user;
+      state.authKnown = true;
+      if (!first && prevUid === newUid) return; // tokenfrissítés: nincs teendő
+      state.authGen++;
+      stopWatcher();
+      state.pending.clear();
+      state.userData = emptyUserData(newUid);
+      render();
+      if (newUid) loadUserData(newUid, state.authGen);
+    }
+
+    const sameUser = (uid, authGen) => authGen === state.authGen && state.user?.uid === uid;
+
+    const toBooking = (b) => ({
+      id: b.id,
+      classId: b.classId,
+      bookedAtMs: b.bookedAt?.toDate ? b.bookedAt.toDate().getTime() : 0
+    });
+
+    // Foglalások és várólista egyszerre az órákkal (S4.1), a várólista
+    // egyetlen lekérdezéssel (S4.3). Egy felhasználóra egyszerre egy fut.
+    function loadUserData(uid, authGen, { force = false } = {}) {
+      const key = `${uid}:${authGen}`;
+      if (userPromise && userPromiseKey === key && !force) return userPromise;
+      const gen = ++state.userGen;
+      const rev = state.userRev;
+      const current = () => gen === state.userGen && sameUser(uid, authGen);
+      userPromiseKey = key;
+      const p = (async () => {
+        const m = await mods();
+        // A gyorsítótárból jött (offline) válasz hiba: különben egy lefoglalt
+        // órán tévesen „Foglalás" gomb látszhatna.
+        const opt = { fromServer: true };
+        const [bRes, wRes] = await Promise.allSettled([m.getUserBookings(uid, opt), m.getUserWaitlistEntries(uid, opt)]);
+        if (!current()) return;
+        if (wRes.status === 'rejected') throw wRes.reason;
+        const bookings = new Map();
+        if (bRes.status === 'fulfilled') {
+          bRes.value.forEach(b => bookings.set(b.classId, toBooking(b)));
+        } else if (bRes.reason?.code === 'unavailable') {
+          throw bRes.reason;
+        } else {
+          // Tartalék (például hiányzó index): óránkénti lekérdezés, párhuzamosan,
+          // de csak élő órák után. Ha bármelyik elbukik, az egész hiba.
+          console.warn('A foglalások lekérése sikertelen, óránként próbálom:', bRes.reason);
+          await liveReady;
+          if (!current()) return;
+          const list = state.classes;
+          const found = await Promise.all(list.map(c => m.getUserBookingForClass(uid, c.id, opt)));
+          if (!current()) return;
+          found.forEach((b, i) => { if (b) bookings.set(list[i].id, toBooking(b)); });
+        }
+        const waitlist = new Map();
+        wRes.value.forEach(e => waitlist.set(e.classId, e));
+
+        // Közben lefutott egy művelet: annak helyi eredménye az újabb.
+        if (state.userData.status === 'ready' && state.userRev !== rev) return;
+        state.userData = { uid, status: 'ready', bookings, waitlist };
+        if (state.phase === 'live' && !state.refreshError) autoRetryUsed = false;
+        render();
+        maybeShowPromotions();
+        startWatcher();
+      })().catch(err => {
+        console.warn('A saját adatok betöltése sikertelen:', err);
+        if (!current()) return;
+        // A gombok tiltva maradnak („Nem frissült"), a sáv Újrapróbálom gombot ad,
+        // és egyszer magától is újrapróbál. Ha már volt kész adat (frissítés),
+        // az marad látható, csak a sáv jelzi a hibát.
+        if (state.userData.status === 'ready') state.refreshError = true;
+        else state.userData = { ...emptyUserData(uid), status: 'error' };
+        render();
+        scheduleAutoRetry();
+      }).finally(() => { if (userPromise === p) userPromise = null; });
+      userPromise = p;
+      return p;
+    }
+
+    // ── Várólista ───────────────────────────────────────────
+    function stopWatcher() {
+      state.watchGen++;
+      if (state.unwatch) { try { state.unwatch(); } catch { /* már leállt */ } state.unwatch = null; }
+    }
+
+    // A1: az await után ellenőrizzük, hogy még ez a figyelő kell-e; ha nem,
+    // a frissen indultról azonnal leiratkozunk.
+    async function startWatcher() {
+      stopWatcher();
+      const token = state.watchGen;
+      const uid = state.userData.uid;
+      const authGen = state.authGen;
+      if (!uid) return;
+      try {
+        const m = await mods();
+        const entries = [...state.userData.waitlist.values()];
+        const unsub = await m.watchWaitlistedClasses(uid, (entry, cls) => onSpotFreed(uid, authGen, entry, cls), entries);
+        if (token !== state.watchGen || !sameUser(uid, authGen)) { unsub(); return; }
+        state.unwatch = unsub;
+      } catch (e) { console.warn('A várólista-figyelő nem indult el:', e); }
+    }
+
+    // A figyelő csak az érintett óra számlálóit írja át, nem tölt le mindent újra.
+    async function onSpotFreed(uid, authGen, entry, cls) {
+      if (!sameUser(uid, authGen)) return;
+      const cur = state.classes.find(c => c.id === cls.id);
+      if (cur) setClass(cls.id, { ...cur, currentBookings: cls.currentBookings, maxCapacity: cls.maxCapacity });
+      render();
+      const m = await mods();
+      m.showToast(`Felszabadult egy hely: ${entry.classTitle} (${entry.classDate})! Foglald le most!`, 'warning');
+    }
+
+    // A2: uid-onként egyszer a lapon, akkor is, ha a figyelő nem indult el.
+    async function maybeShowPromotions() {
+      if (state.phase !== 'live' || !userReady()) return;
+      const uid = state.user.uid;
+      if (state.promoShownFor.has(uid)) return;
+      state.promoShownFor.add(uid);
+      try {
+        const m = await mods();
+        const d = state.userData;
+        const entries = [...d.waitlist.values()].filter(e => !d.bookings.has(e.classId));
+        const promos = await m.checkWaitlistPromotions(uid, state.classes, entries);
+        if (!sameUser(uid, state.authGen)) return;
+        for (const p of promos) {
+          m.showToast(`Felszabadult hely: ${p.classData.title} (${p.classData.date})! Foglald le az órarendben!`, 'warning');
+        }
+      } catch { /* silent */ }
+    }
+
+    // ── Műveletek ───────────────────────────────────────────
+    // Művelet után csak az érintett sor frissül (S4.4). Ha ez nem sikerül,
+    // a művelet helyi eredménye látszik, és egy „nem sikerült frissíteni" sáv (K1).
+    const rowSeq = new Map(); // classId -> sorszám: a régebbi sorfrissítés eredménye elveszik
+    const bumpRow = (classId) => { const n = (rowSeq.get(classId) || 0) + 1; rowSeq.set(classId, n); return n; };
+
+    // Egy óra frissebb állapota (sorfrissítés, művelet, várólista-figyelő):
+    // classId -> { at, cls } (cls null, ha az óra kikerült). Egy korábban
+    // indult teljes betöltés ezt nem írhatja felül régebbi adattal.
+    const rowFresh = new Map();
+    function setClass(classId, cls, at = Date.now()) {
+      rowFresh.set(classId, { at, cls });
+      const i = state.classes.findIndex(c => c.id === classId);
+      if (cls && i >= 0) state.classes[i] = cls;
+      else if (cls) state.classes.push(cls);
+      else if (i >= 0) state.classes.splice(i, 1);
+    }
+    const mergeFresh = (classes, startedAt) => mergeFreshClasses(classes, rowFresh, startedAt);
+
+    async function refreshOne(classId, uid, authGen, { bookingId = null, waitlist = false } = {}) {
+      const m = await mods();
+      const seq = bumpRow(classId);
+      const startedAt = Date.now();
+      const opt = { fromServer: true };
+      const [cRes, bRes, wRes] = await Promise.allSettled([
+        m.getClassById(classId, opt),
+        bookingId ? m.getBookingById(bookingId, opt) : m.getUserBookingForClass(uid, classId, opt),
+        // A várólista-bejegyzés a {classId}_{uid} dokumentum olvasásával (nem lekérdezés)
+        waitlist ? m.getOwnWaitlistEntry(uid, classId, opt) : Promise.resolve(undefined)
+      ]);
+      if (!sameUser(uid, authGen) || rowSeq.get(classId) !== seq || state.pending.has(classId)) return;
+      const failed = [cRes, bRes, wRes].find(r => r.status === 'rejected');
+      if (failed) {
+        console.warn('Az óra frissítése sikertelen:', failed.reason);
+        state.refreshError = true;
+        render();
+        scheduleAutoRetry();
+        return;
+      }
+      const cls = cRes.value;
+      const keep = cls && cls.archived !== true && isUpcoming(cls);
+      setClass(classId, keep ? cls : null, startedAt);
+      state.userRev++;
+      const b = bRes.value;
+      if (b && b.classId === classId) state.userData.bookings.set(classId, toBooking(b));
+      else state.userData.bookings.delete(classId);
+      if (waitlist) {
+        const had = state.userData.waitlist.has(classId);
+        if (wRes.value) state.userData.waitlist.set(classId, wRes.value);
+        else state.userData.waitlist.delete(classId);
+        if (had !== !!wRes.value) startWatcher();
+      }
+      // Az órarend ezzel nem lett teljesen friss, de a vendég látja a sikeres
+      // frissítést: a sáv eltűnik (a teljes lista az automatikus újrapróbával jön).
+      state.refreshError = false;
+      writeScheduleSnapshot(state.classes, state.classTypes, state.lastLiveAt);
+      render();
+    }
+
+    function adjustCount(classId, delta) {
+      const c = state.classes.find(x => x.id === classId);
+      if (!c) return;
+      const next = Math.max(0, (Number(c.currentBookings) || 0) + delta);
+      setClass(classId, { ...c, currentBookings: next });
+    }
+
+    // Kattintás csak élő adatból, kész és egyező felhasználói adattal (S3).
+    function canAct() {
+      return state.phase === 'live' && state.authKnown && userReady();
+    }
+
+    async function handleAction(btn) {
+      const classId = btn.dataset.classId;
+      const user = state.user;
+      if (!canAct() || !classId || state.pending.has(classId)) return;
+      const cls = state.classes.find(c => c.id === classId);
+      if (!cls) return render();
+      let a = actionFor(cls);
+      if (a.action !== btn.dataset.action) return render();
+
+      const m = M;
+      if (!m) return;
+      const uid = user.uid, authGen = state.authGen;
+      const focusKey = rowFocusKey(btn);
+      if (a.action === 'cancel' || a.action === 'wl-leave') {
+        const ok = await m.showConfirm(a.action === 'cancel'
+          ? 'Biztosan le szeretnéd mondani a foglalásod?'
+          : 'Leiratkozol a várólistáról?');
+        // A párbeszéd gombja eltűnt: a fókusz visszakerül a sor gombjára.
+        restoreFocus(focusKey);
+        if (!ok) return;
+        // A párbeszéd alatt változhatott az állapot: újra ellenőrizzük.
+        const again = state.classes.find(c => c.id === classId);
+        if (!canAct() || !sameUser(uid, authGen) || !again || state.pending.has(classId)) return render();
+        const b = actionFor(again);
+        if (b.action !== a.action) return render();
+        a = b;
+      }
+
+      const kind = a.action;
+      state.pending.set(classId, kind);
+      bumpRow(classId);
+      // Egérkattintásnál (Safari) a gomb nem kap fókuszt: ilyenkor nem mozgatjuk.
+      const hadFocus = document.activeElement === btn || !!rowFocusKey(document.activeElement);
+      render();
+      if (hadFocus) restoreFocus(focusKey);
+      const say = (text, type) => { m.showToast(text, type); announceAction(text); };
+      const stillMine = () => sameUser(uid, authGen);
+      let refresh = null; // { bookingId } ha a sort frissíteni kell
+      try {
+        if (kind === 'book') {
+          const res = await m.bookClass(user, cls);
+          say('Sikeresen foglaltál!', 'success');
+          const bookingId = res?.data?.bookingId || null;
+          if (stillMine()) {
+            state.userRev++;
+            if (bookingId) state.userData.bookings.set(classId, { id: bookingId, classId, bookedAtMs: Date.now() });
+            adjustCount(classId, +1);
+            if (state.userData.waitlist.delete(classId)) startWatcher();
+          }
+          refresh = { bookingId };
+        } else if (kind === 'cancel') {
+          await m.cancelBooking(a.bookingId);
+          say('Foglalás lemondva.', 'info');
+          if (stillMine()) {
+            state.userRev++;
+            state.userData.bookings.delete(classId);
+            adjustCount(classId, -1);
+          }
+          refresh = { bookingId: null };
+        } else if (kind === 'wl-join') {
+          await m.joinWaitlist(user, cls);
+          say('Feliratkoztál a várólistára! Emailt küldünk, ha felszabadul egy hely.', 'success');
+          if (stillMine()) {
+            state.userRev++;
+            state.userData.waitlist.set(classId, { id: `${classId}_${uid}`, classId, classDate: cls.date, classTitle: cls.title || '' });
+            startWatcher();
+          }
+        } else if (kind === 'wl-leave') {
+          await m.leaveWaitlist(a.waitlistId);
+          say('Leiratkoztál a várólistáról.', 'info');
+          if (stillMine()) {
+            state.userRev++;
+            state.userData.waitlist.delete(classId);
+            startWatcher();
+          }
+        }
+      } catch (err) {
+        const msg = { cancel: 'Hiba a lemondás során.', 'wl-leave': 'Hiba történt.' }[kind] || err.message;
+        say(msg, 'error');
+        // A sor a szerver szerinti állapotra áll be (például közben betelt,
+        // vagy a vendég már a várólistán van: ilyenkor a bejegyzést is olvassuk).
+        refresh = { bookingId: null, waitlist: kind === 'wl-join' || kind === 'wl-leave' };
+      } finally {
+        if (stillMine()) state.pending.delete(classId);
+      }
+      if (!stillMine()) return;
+      render();
+      if (refresh) await refreshOne(classId, uid, authGen, refresh);
+    }
+
+    // Egyetlen delegált kattintásfigyelő a konténeren.
+    container.addEventListener('click', (e) => {
+      const retry = e.target.closest('[data-schedule-retry]');
+      if (retry) { container.focus(); retryAll(); return; }
+      const reset = e.target.closest('[data-schedule-reset]');
+      if (reset) { container.focus(); resetFilters(); return; }
+      const btn = e.target.closest('button[data-action]');
+      if (btn && !btn.disabled) handleAction(btn);
+    });
+
+    // ── Indulás ─────────────────────────────────────────────
+    const snap = readScheduleSnapshot();
+    if (snap) {
+      state.phase = 'snapshot';
+      state.classes = snap.classes;
+      state.classTypes = snap.classTypes;
+      state.savedAt = snap.savedAt;
+      populateFilters();
+      render();
+    }
+    mods().catch(() => { /* a loadLive hibaága kezeli */ });
+    loadLive();
   </script>
   <script>
     if ('serviceWorker' in navigator) {
