@@ -164,6 +164,25 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
 
+    // ── Várólista ──────────────────────────────────────────
+    // Csak betelt, nem archivált, még nem lezajlott órára lehet
+    // feliratkozni. A dokumentum azonosítója {classId}_{uid}, így egy
+    // ember egy órára csak egyszer kerülhet fel. Módosítani (update)
+    // csak a szerver tud (értesítési mezők: lastNotifiedAt, notifyCount).
+    function classDayEnd(dateStr) {
+      let parts = dateStr.split('-');
+      return timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]))
+        + duration.value(1, 'd');
+    }
+
+    function canJoinWaitlist(data) {
+      let cls = get(/databases/$(database)/documents/classes/$(data.classId)).data;
+      return cls.get('archived', false) != true
+        && cls.get('currentBookings', 0) >= cls.get('maxCapacity', 0)
+        && data.classDate == cls.date
+        && request.time < classDayEnd(cls.date);
+    }
+
     match /waitlist/{waitlistId} {
       allow read: if isSignedIn()
         && (resource.data.userId == request.auth.uid || isAdmin());
@@ -171,13 +190,20 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'userId', 'userName', 'userEmail', 'classId', 'classTitle', 'classDate', 'addedAt'
         ])
+        && request.resource.data.keys().hasAll([
+          'userId', 'userName', 'userEmail', 'classId', 'classTitle', 'classDate', 'addedAt'
+        ])
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.userEmail == request.auth.token.email
         && request.resource.data.userName is string
         && request.resource.data.userName.size() <= 100
         && request.resource.data.classId is string
+        && waitlistId == request.resource.data.classId + '_' + request.auth.uid
         && request.resource.data.classTitle is string
-        && request.resource.data.classDate is string;
+        && request.resource.data.classTitle.size() <= 200
+        && request.resource.data.classDate is string
+        && request.resource.data.addedAt == request.time
+        && canJoinWaitlist(request.resource.data);
       allow delete: if isSignedIn()
         && (resource.data.userId == request.auth.uid || isAdmin());
     }

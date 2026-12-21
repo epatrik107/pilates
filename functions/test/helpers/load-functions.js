@@ -48,9 +48,14 @@ function createFirestoreMock(initialDocuments = {}) {
     };
     ref.get = async () => snapshot(ref, documents.get(ref.path));
     ref.update = async (patch) => {
-      const current = documents.get(ref.path) || {};
+      if (!documents.has(ref.path)) throw new Error(`NOT_FOUND: ${ref.path}`);
+      const current = documents.get(ref.path);
       documents.set(ref.path, { ...current, ...patch });
       writes.push({ operation: 'update', ref, data: patch });
+    };
+    ref.delete = async () => {
+      documents.delete(ref.path);
+      writes.push({ operation: 'delete', ref });
     };
     return ref;
   }
@@ -153,19 +158,29 @@ module.exports.__test = {
   sendEmail,
   buildICS,
   googleCalendarUrl,
-  bookingConfirmationHtml
+  bookingConfirmationHtml,
+  isClassFull,
+  spotWasFreed,
+  selectWaitlistRecipients,
+  sendEmailBatch,
+  waitlistSpotHtml,
+  removeWaitlistEntriesForBooking
 };`;
 
   const passthrough = (...args) => args.at(-1);
   const firestore = Object.assign(() => db, {
     Timestamp: { fromDate: (date) => new TestTimestamp(date) },
-    FieldValue: { serverTimestamp: () => SERVER_TIMESTAMP }
+    FieldValue: {
+      serverTimestamp: () => SERVER_TIMESTAMP,
+      increment: (amount) => ({ __increment: amount })
+    }
   });
   const firebaseAdmin = { initializeApp() {}, firestore };
   const modules = {
     'firebase-functions/v2/firestore': {
       onDocumentCreated: passthrough,
-      onDocumentDeleted: passthrough
+      onDocumentDeleted: passthrough,
+      onDocumentUpdated: passthrough
     },
     'firebase-functions/v2/scheduler': { onSchedule: passthrough },
     'firebase-functions/v2/https': {
@@ -175,7 +190,8 @@ module.exports.__test = {
     'firebase-functions/params': {
       defineSecret: () => ({ value: () => secretValue })
     },
-    'firebase-admin': firebaseAdmin
+    'firebase-admin': firebaseAdmin,
+    'firebase-admin/firestore': { FieldValue: firestore.FieldValue, Timestamp: firestore.Timestamp }
   };
   const testRequire = (moduleName) => {
     if (Object.hasOwn(modules, moduleName)) return modules[moduleName];

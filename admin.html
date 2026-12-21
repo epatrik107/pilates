@@ -971,6 +971,7 @@
                   <div class="min-w-0">
                     <p class="small mb-0">${escapeHtml(w.userName)}</p>
                     <p class="small text-muted mb-0">${escapeHtml(w.userEmail)}</p>
+                    ${w.lastNotifiedAt?.toDate ? `<p class="mb-0 text-success" style="font-size:.7rem">Értesítve: ${escapeHtml(w.lastNotifiedAt.toDate().toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${w.notifyCount > 1 ? ` (${Number(w.notifyCount)}×)` : ''}</p>` : ''}
                   </div>
                 </li>
               `).join('')}

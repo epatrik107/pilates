@@ -12,6 +12,7 @@ test('production Firebase SDK graph loads all deployed function entrypoints', as
     'createAdminBooking',
     'createBooking',
     'deleteOwnAccountData',
+    'notifyWaitlistOnSpotFreed',
     'onBookingCreated',
     'onBookingDeleted',
     'sendBirthdayEmails',

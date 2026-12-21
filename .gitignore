@@ -25,11 +25,13 @@ node_modules/
 npm-debug.log*
 functions/node_modules/
 functions/.env
+functions/.secret.local
 
 # Firebase
 .firebase/
 functions/serviceAccountKey.json
 firebase-debug.log
+firestore-debug.log
 
 # IMPORTANT NOTE:
 # The Firebase apiKey in js/firebase-config.js is a PUBLIC key

@@ -4,17 +4,20 @@
 //  1. onBookingCreated  – foglalás visszaigazoló email
 //  2. sendDailyReminders – 24 órás emlékeztető (naponta 08:00)
 //  3. sendBirthdayEmails – születésnapi email (naponta 09:00)
+//  4. notifyWaitlistOnSpotFreed – email a várólistásoknak,
+//     ha egy betelt órán felszabadul egy hely
 //
 //  Deploy:
 //    firebase functions:secrets:set RESEND_API_KEY
 //    firebase deploy --only functions
 // ============================================================
 
-const { onDocumentCreated, onDocumentDeleted } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentDeleted, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { onSchedule }        = require('firebase-functions/v2/scheduler');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret }      = require('firebase-functions/params');
 const admin                 = require('firebase-admin');
+const { FieldValue }        = require('firebase-admin/firestore');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -27,6 +30,13 @@ const ADMIN_EMAIL = 'balance.szonja@gmail.com'; // Átírható az admin valós e
 const SITE_URL    = 'https://balance-studio.hu';
 const REGION      = 'europe-west1';
 const CANCELLATION_CUTOFF_HOURS = 48;
+// Ugyanaz a várólistás ennyi percen belül nem kap újabb értesítést
+// ugyanarról az óráról (ha a hely gyorsan betelik és újra felszabadul).
+const WAITLIST_NOTIFY_COOLDOWN_MINUTES = 30;
+const RESEND_BATCH_SIZE = 100; // Resend batch API maximum
+
+// A helyi Firebase emulátorban soha nem megy ki valódi email.
+const IS_EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
 
 // ── Magyar hónapnevek ────────────────────────────────────────
 const HU_MONTHS = [
@@ -103,6 +113,43 @@ function canCancelBookingData(data, now = new Date()) {
     || (bookedAt && now < new Date(bookedAt.getTime() + 5 * 60 * 1000));
 }
 
+function isClassFull(cls) {
+  return (Number(cls?.currentBookings) || 0) >= (Number(cls?.maxCapacity) || 0);
+}
+
+// Igaz, ha az óra tele volt, és most lett benne szabad hely
+// (lemondás, admin általi törlés, létszámemelés vagy fióktörlés miatt).
+function spotWasFreed(before, after) {
+  return Boolean(before && after) && isClassFull(before) && !isClassFull(after);
+}
+
+function toDateOrNull(value) {
+  if (!value) return null;
+  const date = value.toDate ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// entries: [{ ref, data }] – egy óra várólista-bejegyzései.
+// Kiszűri a hibás email címeket, a már foglalókat, a duplikált
+// felhasználókat és a nemrég értesítetteket; feliratkozási sorrendben ad vissza.
+function selectWaitlistRecipients(entries, bookedUserIds, now = new Date()) {
+  const cooldownMs = WAITLIST_NOTIFY_COOLDOWN_MINUTES * 60 * 1000;
+  const addedAtMs = (entry) => toDateOrNull(entry.data.addedAt)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  const seenUserIds = new Set();
+
+  return entries
+    .filter(({ data }) => data
+      && typeof data.userId === 'string' && data.userId
+      && typeof data.userEmail === 'string' && data.userEmail.includes('@'))
+    .sort((a, b) => addedAtMs(a) - addedAtMs(b))
+    .filter(({ data }) => {
+      if (bookedUserIds.has(data.userId) || seenUserIds.has(data.userId)) return false;
+      seenUserIds.add(data.userId);
+      const lastNotified = toDateOrNull(data.lastNotifiedAt);
+      return !lastNotified || now.getTime() - lastNotified.getTime() >= cooldownMs;
+    });
+}
+
 function formatHungarianDate(dateStr) {
   // dateStr: YYYY-MM-DD → "2026. április 14."
   const [year, month, day] = dateStr.split('-').map(Number);
@@ -111,6 +158,10 @@ function formatHungarianDate(dateStr) {
 
 // ── Resend API hívás (Node 22 beépített fetch) ───────────────
 async function sendEmail({ apiKey, to, subject, html, attachments }) {
+  if (IS_EMULATOR) {
+    console.log(`[emulator] email skipped: ${subject}`);
+    return { id: 'emulator-skipped' };
+  }
   const body = { from: RESEND_FROM, to, subject, html };
   if (attachments && attachments.length) body.attachments = attachments;
   const res = await fetch('https://api.resend.com/emails', {
@@ -124,6 +175,28 @@ async function sendEmail({ apiKey, to, subject, html, attachments }) {
   if (!res.ok) {
     const err = await res.text();
     throw new Error(`Resend API error: ${err}`);
+  }
+  return res.json();
+}
+
+// Több külön email egyetlen API hívásban (max. 100). Minden címzett
+// saját levelet kap, így senki nem látja a többiek email címét.
+async function sendEmailBatch({ apiKey, emails }) {
+  if (IS_EMULATOR) {
+    console.log(`[emulator] ${emails.length} batch email(s) skipped`);
+    return { data: emails.map(() => ({ id: 'emulator-skipped' })) };
+  }
+  const res = await fetch('https://api.resend.com/emails/batch', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type':  'application/json'
+    },
+    body: JSON.stringify(emails.map(({ to, subject, html }) => ({ from: RESEND_FROM, to, subject, html })))
+  });
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Resend batch API error: ${err}`);
   }
   return res.json();
 }
@@ -385,6 +458,54 @@ function birthdayHtml({ userName }) {
   `);
 }
 
+// ── 4. Várólista: felszabadult egy hely ──────────────────────
+function waitlistSpotHtml(data) {
+  const firstName = htmlEscape((data.userName || 'Kedves').split(' ').slice(-1)[0]);
+  return emailWrapper(`
+    <p style="margin:0 0 16px;font-size:16px;color:#3f2b17;">Kedves <strong>${firstName}</strong>!</p>
+    <p style="margin:0 0 20px;font-size:15px;color:#5e4229;">
+      Jó hír: felszabadult egy hely az alábbi órán, amelynek a várólistáján szerepelsz.
+    </p>
+    ${classDetailsTable(data)}
+    <p style="margin:0 0 20px;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      A várólistán szereplők egyszerre kapják meg ezt az értesítést,
+      ezért a helyet az kapja, aki elsőként lefoglalja.
+    </p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:20px;">
+      <tr><td align="center">
+        <a href="${SITE_URL}/"
+           style="display:inline-block;background:#7d5a3c;color:#fdf8f2;text-decoration:none;
+                  font-size:15px;font-weight:600;padding:12px 32px;border-radius:50px;">
+          Foglalás most
+        </a>
+      </td></tr>
+    </table>
+    <p style="margin:0;font-size:12px;color:#b8916a;line-height:1.6;text-align:center;">
+      Ha már nem szeretnél értesítést kapni erről az óráról, a
+      <a href="${SITE_URL}/bookings.html" style="color:#7d5a3c;">Foglalásaim</a>
+      oldalon leiratkozhatsz a várólistáról.
+    </p>
+  `);
+}
+
+// Aki lefoglalt egy órát, lekerül annak az órának a várólistájáról.
+// Hibája csak naplóba kerül, a foglalást és az emaileket nem érinti.
+async function removeWaitlistEntriesForBooking(booking) {
+  if (!booking?.userId || !booking?.classId) return 0;
+  try {
+    const snap = await db.collection('waitlist')
+      .where('userId', '==', booking.userId)
+      .where('classId', '==', booking.classId)
+      .get();
+    await Promise.all(snap.docs.map((docSnap) => docSnap.ref.delete()));
+    if (snap.size) console.log(`Removed ${snap.size} waitlist entr(y/ies) after booking for class ${booking.classId}`);
+    return snap.size;
+  } catch (err) {
+    console.error('Waitlist cleanup error:', err.message);
+    return 0;
+  }
+}
+
 // ═══════════════════════════════════════════════════════════
 //  SECURE CLIENT OPERATIONS
 //  Foglalas/lemondas csak szerveroldali tranzakcioban tortenik.
@@ -602,6 +723,8 @@ exports.onBookingCreated = onDocumentCreated(
     const data = event.data.data();
     const { userEmail, userName, classTitle, classDate, classStartTime, classDuration, classLocation, instructorName } = data;
 
+    await removeWaitlistEntriesForBooking(data);
+
     if (!userEmail || !classDate) {
       console.warn('onBookingCreated: missing email or date, skipping');
       return;
@@ -679,6 +802,79 @@ exports.onBookingDeleted = onDocumentDeleted(
       console.log(`Cancellation admin notification sent to ${ADMIN_EMAIL}`);
     } catch (err) {
       console.error('onBookingDeleted admin email error:', err.message);
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════
+//  1.2 VÁRÓLISTA ÉRTESÍTÉS
+//     Firestore trigger: /classes/{id} módosul. Ha az óra tele
+//     volt és most van benne szabad hely, a várólistán lévők
+//     mindegyike egyszerre kap emailt (aki először foglal, azé).
+//
+//     FONTOS: ez a függvény SOHA nem írhat a classes dokumentumba,
+//     különben önmagát indítaná újra. Csak a waitlist bejegyzésekre
+//     ír (lastNotifiedAt, notifyCount).
+// ═══════════════════════════════════════════════════════════
+exports.notifyWaitlistOnSpotFreed = onDocumentUpdated(
+  { document: 'classes/{classId}', secrets: [RESEND_API_KEY], region: REGION },
+  async (event) => {
+    const before = event.data?.before?.data();
+    const after  = event.data?.after?.data();
+    if (!spotWasFreed(before, after) || after.archived === true) return;
+
+    const classStart = getClassStartDate(after);
+    if (Number.isNaN(classStart.getTime()) || classStart <= new Date()) return;
+
+    const classId = event.params.classId;
+    const [waitlistSnap, bookingsSnap] = await Promise.all([
+      db.collection('waitlist').where('classId', '==', classId).get(),
+      db.collection('bookings').where('classId', '==', classId).get()
+    ]);
+
+    const bookedUserIds = new Set(bookingsSnap.docs.map((docSnap) => docSnap.data().userId));
+    const recipients = selectWaitlistRecipients(
+      waitlistSnap.docs.map((docSnap) => ({ ref: docSnap.ref, data: docSnap.data() })),
+      bookedUserIds
+    );
+    if (!recipients.length) {
+      console.log(`Spot freed in class ${classId}, nobody to notify (${waitlistSnap.size} waitlist entries)`);
+      return;
+    }
+
+    const details = {
+      classTitle:     after.title || '',
+      dateStr:        formatHungarianDate(after.date),
+      classStartTime: after.startTime || '',
+      classDuration:  Number(after.duration) || 60,
+      classLocation:  after.location || '',
+      instructorName: after.instructorName || ''
+    };
+    const subject = `Felszabadult egy hely – ${singleLineText(details.classTitle)} (${details.dateStr} ${singleLineText(details.classStartTime)})`;
+
+    for (let i = 0; i < recipients.length; i += RESEND_BATCH_SIZE) {
+      const chunk = recipients.slice(i, i + RESEND_BATCH_SIZE);
+      try {
+        await sendEmailBatch({
+          apiKey: RESEND_API_KEY.value(),
+          emails: chunk.map(({ data }) => ({
+            to: data.userEmail,
+            subject,
+            html: waitlistSpotHtml({ ...details, userName: data.userName })
+          }))
+        });
+      } catch (err) {
+        // Nem jelöljük értesítettnek, így a következő felszabaduláskor újra próbálja.
+        console.error('notifyWaitlistOnSpotFreed email error:', err.message);
+        continue;
+      }
+
+      const marks = await Promise.allSettled(chunk.map(({ ref }) => ref.update({
+        lastNotifiedAt: FieldValue.serverTimestamp(),
+        notifyCount:    FieldValue.increment(1)
+      })));
+      const failedMarks = marks.filter((result) => result.status === 'rejected').length;
+      console.log(`Waitlist notification sent to ${chunk.length} user(s) for class ${classId}${failedMarks ? ` (${failedMarks} mark(s) failed)` : ''}`);
     }
   }
 );

@@ -106,7 +106,7 @@
     import { auth, onAuthStateChanged } from './js/firebase-config.js';
     import { getUpcomingClasses, getClassTypes, getInstructorPhoto } from './js/classes.js';
     import { bookClass, getUserBookingForClass, cancelBooking } from './js/bookings.js';
-    import { joinWaitlist, leaveWaitlist, getUserWaitlistEntry, checkWaitlistPromotions, watchWaitlistedClasses } from './js/waitlist.js';
+    import { joinWaitlist, leaveWaitlist, getUserWaitlistEntries, checkWaitlistPromotions, watchWaitlistedClasses } from './js/waitlist.js';
     import { initNavbar, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
 
     initNavbar();
@@ -225,6 +225,15 @@
       const grouped = {};
       filtered.forEach(c => { (grouped[c.date] ??= []).push(c); });
 
+      // A felhasználó várólistás bejegyzései egyetlen lekérdezéssel
+      const waitlistByClass = new Map();
+      if (currentUser) {
+        try {
+          const entries = await getUserWaitlistEntries(currentUser.uid);
+          entries.forEach(e => waitlistByClass.set(e.classId, e));
+        } catch (e) { /* várólista betöltése sikertelen: a feliratkozás gomb látszik */ }
+      }
+
       let html = '';
       for (const [date, classes] of Object.entries(grouped)) {
         html += `<div class="schedule-date-header mt-3">${formatDate(date)}</div><div class="bg-white border border-top-0 rounded-bottom mb-2">`;
@@ -240,10 +249,7 @@
           else if (free <= 2) { statusHtml = `${free} szabad hely!`; statusClass = 'text-danger'; }
           else { statusHtml = `${free} szabad hely`; statusClass = 'text-success'; }
 
-          // let waitlistEntry = null;
-          // if (currentUser && isFull && !userBooking) {
-          //   try { waitlistEntry = await getUserWaitlistEntry(currentUser.uid, cls.id); } catch (e) { /* waitlist query failed, show join button */ }
-          // }
+          const waitlistEntry = (isFull && !userBooking) ? waitlistByClass.get(cls.id) || null : null;
 
           let actionBtn;
           if (currentUser) {
@@ -263,12 +269,10 @@
               } else {
                 actionBtn = `<button class="btn btn-sm btn-outline-secondary" disabled title="Lemondás már nem lehetséges (48 órán belül)">Foglalva</button>`;
               }
-            // } else if (isFull && waitlistEntry) {
-            //   actionBtn = `<button class="btn btn-sm btn-outline-warning waitlist-leave-btn" data-waitlist-id="${waitlistEntry.id}">Várólistán vagy</button>`;
-            // } else if (isFull) {
-            //   actionBtn = `<button class="btn btn-sm btn-sage-outline waitlist-join-btn" data-class-id="${cls.id}">Várólistára</button>`;
+            } else if (isFull && waitlistEntry) {
+              actionBtn = `<button class="btn btn-sm btn-outline-warning waitlist-leave-btn" data-waitlist-id="${escapeHtml(waitlistEntry.id)}" title="Kattints a leiratkozáshoz">Várólistán vagy</button>`;
             } else if (isFull) {
-              actionBtn = `<button class="btn btn-sm btn-secondary" disabled>Betelt</button>`;
+              actionBtn = `<button class="btn btn-sm btn-sage-outline waitlist-join-btn" data-class-id="${cls.id}" title="Emailt küldünk, ha felszabadul egy hely">Várólistára</button>`;
             } else {
               actionBtn = `<button class="btn btn-sm btn-sage book-btn" data-class-id="${cls.id}">Foglalás</button>`;
             }
@@ -339,7 +343,7 @@
           btn.disabled = true; btn.textContent = 'Feliratkozás...';
           try {
             await joinWaitlist(currentUser, cls);
-            showToast('Feliratkoztál a várólistára!', 'success');
+            showToast('Feliratkoztál a várólistára! Emailt küldünk, ha felszabadul egy hely.', 'success');
             allClasses = await getUpcomingClasses(); renderClasses();
           } catch (err) { showToast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Várólistára'; }
         });
