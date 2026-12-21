@@ -20,10 +20,12 @@ export async function saveInstructorPhoto(photoDataURL) {
 
 // ── Default class types (used when Firestore doc doesn't exist yet) ──
 const DEFAULT_CLASS_TYPES = [
-  { value: 'mat',      label: 'Mat Pilates', bgColor: '#e6edde', textColor: '#425634' },
-  { value: 'reformer', label: 'Reformer',    bgColor: '#ede9fe', textColor: '#6d28d9' },
-  { value: 'tower',    label: 'Tower',       bgColor: '#fef3c7', textColor: '#b45309' },
-  { value: 'prenatal', label: 'Kismama',     bgColor: '#fce7f3', textColor: '#be185d' },
+  { value: 'talaj-pilates',       label: 'Talaj Pilates',       bgColor: '#ffffff', textColor: '#583300' },
+  { value: 'kezdo-talaj-pilates', label: 'Kezdő Talaj Pilates', bgColor: '#ffffff', textColor: '#583300' },
+  { value: 'hot-pilates',         label: 'HOT Pilates',         bgColor: '#ffb5af', textColor: '#000000' },
+  { value: 'booty-abs',           label: 'Booty & Abs',         bgColor: '#ffecd4', textColor: '#583300' },
+  { value: 'streching',           label: 'Stretching',          bgColor: '#fff2d5', textColor: '#583300' },
+  { value: 'maganora',            label: 'Magánóra',            bgColor: '#3a87fe', textColor: '#a7c6ff' },
 ];
 
 // ── Get class types from Firestore ───────────────────────────
