@@ -1084,6 +1084,7 @@
 
     document.getElementById('toggle-types').addEventListener('click', () => {
       typesEditor.classList.toggle('hidden');
+      editingTypeIndex = -1;
       renderTypesEditor();
     });
 
@@ -1093,13 +1094,48 @@
       ).join('');
     }
 
+    let editingTypeIndex = -1;
+    const TYPE_PENCIL_ICON = '<svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/></svg>';
+    const safeColor = (c, fallback) => /^#[0-9a-f]{6}$/i.test(c || '') ? c : fallback;
+
+    function typeEditFormHtml(t, i) {
+      return `
+        <form class="type-edit-form d-flex gap-2 align-items-end flex-wrap mb-2 p-3 rounded-3 border border-sage bg-sage-light" data-index="${i}">
+          <div>
+            <label class="form-label small mb-1" for="te-label">Megjelenő név</label>
+            <input type="text" id="te-label" name="label" class="form-control form-control-sm" value="${escapeHtml(t.label)}" required style="width:12rem" />
+          </div>
+          <div>
+            <label class="form-label small mb-1" for="te-bg">Háttér</label>
+            <input type="color" id="te-bg" name="bgColor" class="form-control form-control-sm form-control-color" value="${safeColor(t.bgColor, '#e6edde')}" style="width:3rem;height:31px" />
+          </div>
+          <div>
+            <label class="form-label small mb-1" for="te-text">Szöveg</label>
+            <input type="color" id="te-text" name="textColor" class="form-control form-control-sm form-control-color" value="${safeColor(t.textColor, '#425634')}" style="width:3rem;height:31px" />
+          </div>
+          <div>
+            <label class="form-label small mb-1" for="te-capacity">Alap létszám</label>
+            <input type="number" id="te-capacity" name="defaultCapacity" class="form-control form-control-sm" value="${parseInt(t.defaultCapacity) || 10}" min="1" max="60" style="width:5rem" />
+          </div>
+          <div class="d-flex gap-2 ms-auto">
+            <button type="button" class="type-cancel-btn btn btn-sm btn-sage-outline">Mégse</button>
+            <button type="submit" class="btn btn-sm btn-sage">Mentés</button>
+          </div>
+          <p class="small text-muted mb-0 w-100">
+            A belső azonosító (<code>${escapeHtml(t.value)}</code>) nem változik, így a meglévő órák ehhez a típushoz tartoznak továbbra is.
+            Az órák saját nevét az órarendben az óra szerkesztésénél tudod átírni.
+          </p>
+        </form>`;
+    }
+
     function renderTypesEditor() {
-      typesList.innerHTML = classTypes.map((t, i) => `
+      typesList.innerHTML = classTypes.map((t, i) => i === editingTypeIndex ? typeEditFormHtml(t, i) : `
         <div class="d-flex align-items-center gap-2 mb-2">
           <span class="badge" style="background:${t.bgColor};color:${t.textColor}">${escapeHtml(t.label)}</span>
           <code class="small text-muted">${escapeHtml(t.value)}</code>
           <span class="small text-muted">(${t.defaultCapacity || 10} fő)</span>
-          <button type="button" class="remove-type-btn btn btn-sm btn-link text-danger p-0 ms-auto" data-index="${i}" title="Törlés">
+          <button type="button" class="edit-type-btn btn btn-sm btn-link p-0 ms-auto" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="Szerkesztés">${TYPE_PENCIL_ICON}</button>
+          <button type="button" class="remove-type-btn btn btn-sm btn-link text-danger p-0" data-index="${i}" title="Törlés">
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -1112,6 +1148,7 @@
           const idx = parseInt(btn.dataset.index);
           const removed = classTypes[idx];
           if (!await showConfirm(`Biztosan törölni szeretnéd a(z) „${removed.label}" típust?`)) return;
+          editingTypeIndex = -1;
           classTypes.splice(idx, 1);
           await saveClassTypes(classTypes);
           renderTypesBadges();
@@ -1120,6 +1157,53 @@
           showToast(`„${removed.label}" típus törölve.`, 'info');
         });
       });
+
+      typesList.querySelectorAll('.edit-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingTypeIndex = parseInt(btn.dataset.index);
+          renderTypesEditor();
+          typesList.querySelector('.type-edit-form [name="label"]')?.focus();
+        });
+      });
+
+      const typeForm = typesList.querySelector('.type-edit-form');
+      if (typeForm) {
+        typeForm.querySelector('.type-cancel-btn').addEventListener('click', () => {
+          editingTypeIndex = -1;
+          renderTypesEditor();
+        });
+        typeForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const idx = parseInt(typeForm.dataset.index);
+          const field = (name) => typeForm.elements.namedItem(name);
+          const label = field('label').value.trim();
+          if (!label) { showToast('Add meg a nevet!', 'error'); return; }
+
+          const previous = classTypes[idx];
+          classTypes[idx] = {
+            ...previous,                      // a value (azonosító) változatlan marad
+            label,
+            bgColor:         safeColor(field('bgColor').value, previous.bgColor),
+            textColor:       safeColor(field('textColor').value, previous.textColor),
+            defaultCapacity: parseInt(field('defaultCapacity').value) || previous.defaultCapacity || 10
+          };
+          const saveBtn = typeForm.querySelector('[type="submit"]');
+          saveBtn.disabled = true;
+          try {
+            await saveClassTypes(classTypes);
+            editingTypeIndex = -1;
+            renderTypesBadges();
+            renderTypesEditor();
+            populateTypeSelect();
+            loadAdminClasses();
+            showToast(`„${label}" típus mentve.`, 'success');
+          } catch (err) {
+            classTypes[idx] = previous;
+            saveBtn.disabled = false;
+            showToast('Mentés sikertelen: ' + err.message, 'error');
+          }
+        });
+      }
     }
 
     function slugify(str) {
@@ -1241,6 +1325,7 @@
 
     document.getElementById('toggle-pricing').addEventListener('click', () => {
       pricingEditor.classList.toggle('hidden');
+      editingPricingIndex = -1;
       if (!pricingEditor.classList.contains('hidden')) renderPricingEditor();
     });
 
@@ -1254,12 +1339,47 @@
       ).join('');
     }
 
+    const PENCIL_ICON = '<svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/></svg>';
+    let editingPricingIndex = -1;
+
+    function pricingEditFormHtml(item, i) {
+      return `
+        <form class="pricing-edit-form row g-2 mx-0 mb-2 p-3 rounded-3 border border-sage bg-sage-light" data-index="${i}">
+          <div class="col-12 col-sm-4">
+            <label class="form-label small mb-1" for="pe-title">Név</label>
+            <input type="text" id="pe-title" name="title" class="form-control form-control-sm" value="${escapeHtml(item.title)}" required />
+          </div>
+          <div class="col-12 col-sm-3">
+            <label class="form-label small mb-1" for="pe-price">Ár</label>
+            <input type="text" id="pe-price" name="price" class="form-control form-control-sm" value="${escapeHtml(item.price)}" required />
+          </div>
+          <div class="col-6 col-sm-2">
+            <label class="form-label small mb-1" for="pe-unit">Egység</label>
+            <input type="text" id="pe-unit" name="unit" class="form-control form-control-sm" value="${escapeHtml(item.unit)}" />
+          </div>
+          <div class="col-6 col-sm-3 d-flex align-items-end">
+            <div class="form-check mb-1">
+              <input class="form-check-input" type="checkbox" id="pe-highlight" name="highlighted" ${item.highlighted ? 'checked' : ''}>
+              <label class="form-check-label small" for="pe-highlight">Kiemelt</label>
+            </div>
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-1" for="pe-desc">Leírás (opcionális)</label>
+            <input type="text" id="pe-desc" name="description" class="form-control form-control-sm" value="${escapeHtml(item.description)}" />
+          </div>
+          <div class="col-12 d-flex gap-2 justify-content-end">
+            <button type="button" class="pricing-cancel-btn btn btn-sm btn-sage-outline">Mégse</button>
+            <button type="submit" class="btn btn-sm btn-sage">Mentés</button>
+          </div>
+        </form>`;
+    }
+
     function renderPricingEditor() {
       if (!pricingItems.length) {
         pricingItemsList.innerHTML = '<p class="text-muted small">Még nincs tétel. Adj hozzá az alábbi űrlappal!</p>';
         return;
       }
-      pricingItemsList.innerHTML = pricingItems.map((item, i) => `
+      pricingItemsList.innerHTML = pricingItems.map((item, i) => i === editingPricingIndex ? pricingEditFormHtml(item, i) : `
         <div class="d-flex align-items-start gap-2 mb-2 p-2 bg-light rounded-3">
           <div class="flex-grow-1 min-w-0">
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -1272,6 +1392,7 @@
           <div class="d-flex gap-1 flex-shrink-0">
             ${i > 0 ? `<button type="button" class="pricing-move-btn btn btn-sm btn-link text-muted p-0" data-index="${i}" data-dir="-1" title="Fel">&#9650;</button>` : ''}
             ${i < pricingItems.length - 1 ? `<button type="button" class="pricing-move-btn btn btn-sm btn-link text-muted p-0" data-index="${i}" data-dir="1" title="Le">&#9660;</button>` : ''}
+            <button type="button" class="pricing-edit-btn btn btn-sm btn-link p-0" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="Szerkesztés">${PENCIL_ICON}</button>
             <button type="button" class="pricing-del-btn btn btn-sm btn-link text-danger p-0" data-index="${i}" title="Törlés">
               <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
@@ -1284,6 +1405,7 @@
           const idx = parseInt(btn.dataset.index);
           const removed = pricingItems[idx];
           if (!await showConfirm(`Biztosan törölni szeretnéd: „${removed.title}"?`)) return;
+          editingPricingIndex = -1;
           pricingItems.splice(idx, 1);
           await savePricing(pricingItems);
           renderPricingPreview();
@@ -1298,12 +1420,60 @@
           const dir = parseInt(btn.dataset.dir);
           const target = idx + dir;
           if (target < 0 || target >= pricingItems.length) return;
+          editingPricingIndex = -1;
           [pricingItems[idx], pricingItems[target]] = [pricingItems[target], pricingItems[idx]];
           await savePricing(pricingItems);
           renderPricingPreview();
           renderPricingEditor();
         });
       });
+
+      pricingItemsList.querySelectorAll('.pricing-edit-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingPricingIndex = parseInt(btn.dataset.index);
+          renderPricingEditor();
+          pricingItemsList.querySelector('.pricing-edit-form [name="title"]')?.focus();
+        });
+      });
+
+      const editForm = pricingItemsList.querySelector('.pricing-edit-form');
+      if (editForm) {
+        editForm.querySelector('.pricing-cancel-btn').addEventListener('click', () => {
+          editingPricingIndex = -1;
+          renderPricingEditor();
+        });
+        editForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const idx = parseInt(editForm.dataset.index);
+          const field = (name) => editForm.elements.namedItem(name);
+          const title = field('title').value.trim();
+          const price = field('price').value.trim();
+          if (!title || !price) { showToast('Név és ár megadása kötelező!', 'error'); return; }
+
+          const previous = pricingItems[idx];
+          pricingItems[idx] = {
+            ...previous,
+            title,
+            price,
+            unit:        field('unit').value.trim(),
+            description: field('description').value.trim(),
+            highlighted: field('highlighted').checked
+          };
+          const saveBtn = editForm.querySelector('[type="submit"]');
+          saveBtn.disabled = true;
+          try {
+            await savePricing(pricingItems);
+            editingPricingIndex = -1;
+            renderPricingPreview();
+            renderPricingEditor();
+            showToast(`„${title}" mentve.`, 'success');
+          } catch (err) {
+            pricingItems[idx] = previous;
+            saveBtn.disabled = false;
+            showToast('Mentés sikertelen: ' + err.message, 'error');
+          }
+        });
+      }
     }
 
     document.getElementById('add-pricing-form').addEventListener('submit', async (e) => {
