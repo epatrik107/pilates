@@ -31,17 +31,55 @@ h1, h2, h3, .font-display { font-family: 'Cormorant Garamond', Georgia, serif; }
 .nav-link.btn-sage { background: var(--sage-600); color: #fff !important; border-radius: 0.5rem; padding: 0.4rem 1rem !important; }
 .nav-link.btn-sage:hover { background: var(--sage-700); }
 
+/* Aktuális oldal: nem csak színnel, félkövér és aláhúzott is */
+.navbar .nav-link[aria-current="page"] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: .4em;
+}
+.navbar .nav-link[aria-current="page"]:not(.btn-sage) { color: var(--sage-700) !important; }
+
+/* Témaváltó: mindkét ikon a HTML-ben van, a téma választ közülük */
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+html:not([data-theme="dark"]) .theme-toggle .icon-sun,
+[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+
+/* Belépett vendégnél a vendég menüpontjai rejtve (a theme.js állítja a head-ben),
+   így nem villan fel a „Bejelentkezés". A belépés és regisztráció oldalon nem. */
+[data-nav-guest][hidden],
+html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !important; }
+
+.navbar-toggler { min-width: 44px; min-height: 44px; }
+
+/* Kijelentkezés: piros, mint korábban, de sötét módban is olvasható. */
+.navbar .nav-logout { color: #b02a37 !important; }
+[data-theme="dark"] .navbar .nav-logout { color: #ea868f !important; }
+
+/* 768-992 px között belépve sok menüpont fér egy sorba: kisebb vízszintes térköz. */
+@media (min-width: 768px) and (max-width: 991.98px) {
+  .navbar { --bs-navbar-nav-link-padding-x: .35rem; }
+}
+
 @media (max-width: 767.98px) {
   .nav-link.btn-sage {
     background: transparent !important;
     color: #555 !important;
-    padding: 0.5rem 1rem !important;
+    padding: var(--bs-nav-link-padding-y) 0 !important;
     margin-left: 0 !important;
     margin-top: 0;
     border-radius: 0;
-    display: block;
   }
   .nav-link.btn-sage:hover { background: transparent !important; color: var(--sage-700) !important; }
+  .navbar .nav-link.btn-sage[aria-current="page"] { color: var(--sage-700) !important; }
+  .navbar-collapse .nav-link { min-height: 44px; display: flex; align-items: center; }
+  .navbar-collapse .theme-toggle { justify-content: flex-start; }
+  /* A nyitott menü alja ne kerüljön a sütisáv mögé kis telefonon sem. */
+  .navbar-collapse {
+    max-height: calc(100vh - 4rem - var(--cookie-banner-h, 0px));
+    max-height: calc(100dvh - 4rem - var(--cookie-banner-h, 0px));
+    overflow-y: auto;
+  }
 }
 
 /* ── Buttons ─────────────────────────────────────────────── */
@@ -210,25 +248,40 @@ h1, h2, h3, .font-display { font-family: 'Cormorant Garamond', Georgia, serif; }
 }
 
 /* ── Cookie consent banner ───────────────────────────────── */
+/* z-index: a ragadós menü (1020) fölött, de az ablakok és megerősítő kérdések
+   (.modal-backdrop-custom 1050, Bootstrap modal 1055) alatt; az értesítők
+   (#toast-container 9999) maradnak legfelül. */
 #cookie-banner {
   position: fixed; bottom: 0; left: 0; right: 0;
   background: rgba(255,255,255,0.97); backdrop-filter: blur(8px);
   border-top: 1px solid var(--sage-200);
-  z-index: 9998; padding: 1rem;
-  transition: transform 0.3s ease;
+  z-index: 1040;
+  padding: .625rem 1rem calc(.625rem + env(safe-area-inset-bottom, 0px));
+}
+#cookie-banner.is-leaving { transform: translateY(100%); }
+@media (prefers-reduced-motion: no-preference) {
+  #cookie-banner { transition: transform 0.3s ease; }
 }
 .cookie-banner-inner {
   max-width: 900px; margin: 0 auto;
   display: flex; align-items: center; justify-content: space-between;
-  gap: 1rem; flex-wrap: wrap;
+  gap: .5rem 1rem; flex-wrap: wrap;
 }
-.cookie-banner-inner p { font-size: 0.85rem; color: #555; margin: 0; }
+.cookie-banner-inner p { flex: 1 1 20rem; font-size: 0.85rem; line-height: 1.4; color: #4a4a4a; margin: 0; }
+.cookie-banner-actions { flex: 1 1 16rem; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.cookie-banner-actions .btn { min-height: 44px; padding: .25rem .75rem; font-size: .9rem; white-space: nowrap; }
+@media (min-width: 768px) { .cookie-banner-actions { flex: 0 0 auto; } }
+/* Amíg a sáv látszik, az oldal alja görgethető marad (a site.js méri a magasságot). */
+body.has-cookie-banner { padding-bottom: var(--cookie-banner-h, 0px); }
 
 /* ── Auth pages (login, register) ────────────────────────── */
 .auth-page {
   background: linear-gradient(160deg, var(--sage-50) 0%, #f0e4d2 40%, var(--cream) 100%);
+  display: flex; flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
 }
+.auth-main { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; padding: 1.5rem 1rem; }
 .auth-card {
   border: 1px solid var(--sage-200) !important;
   box-shadow: 0 4px 24px rgba(125, 90, 60, 0.1);
@@ -416,6 +469,7 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .auth-card { border-color: #3d3020 !important; background-color: #1e1a16 !important; }
 
 [data-theme="dark"] #cookie-banner { background: rgba(18, 16, 16, 0.97); border-top-color: #3d3020; }
+[data-theme="dark"] .cookie-banner-inner p { color: #cfc3b5; }
 
 [data-theme="dark"] .table { --bs-table-color: #e0d8d0; --bs-table-bg: transparent; --bs-table-hover-bg: #2a2018; }
 [data-theme="dark"] .table th { color: #8a7a6a; }

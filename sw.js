@@ -1,4 +1,4 @@
-const CACHE_NAME = 'balance-v34';
+const CACHE_NAME = 'balance-v35';
 const STATIC_ASSETS = [
   'index.html',
   'about.html',
@@ -26,6 +26,7 @@ const STATIC_ASSETS = [
   'js/export.js',
   'js/google-calendar.js',
   'js/theme.js',
+  'js/site.js',
   'img/logo.svg',
   'img/szonja.png',
   'manifest.json'
@@ -60,13 +61,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Oldalbetöltésnél a ?next=, ?tipus= és hasonló paraméterek nem kapnak külön
+  // bejegyzést: a kulcs a paraméter nélküli cím, így offline is a tárolt oldal jön.
+  const isNav = event.request.mode === 'navigate';
+  const cacheKey = isNav ? url.origin + url.pathname : event.request;
+
   // Cache-first for static assets
   event.respondWith(
-    caches.match(event.request).then(cached => {
+    caches.match(cacheKey, { ignoreSearch: isNav }).then(cached => {
       const fetched = fetch(event.request).then(response => {
-        if (response && response.ok) {
+        if (response && response.ok && !(isNav && response.redirected)) {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          caches.open(CACHE_NAME).then(cache => cache.put(cacheKey, clone));
         }
         return response;
       }).catch(() => cached);

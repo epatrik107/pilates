@@ -18,3 +18,19 @@ export function formatDate(dateStr) {
     year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
   });
 }
+
+// ── Visszairányítás belépés után (login.html?next=...) ──────
+// Csak a saját, felsorolt oldalak engedélyezettek, opcionális ?tipus= és
+// #ora- résszel. Minden más (külső cím, //, \, javascript:, kódolt érték,
+// nagybetű, túl hosszú szöveg) az index.html lesz.
+const NEXT_PAGES = new Set([
+  'index.html', 'bookings.html', 'profile.html', 'admin.html', 'prices.html',
+  'class-types.html', 'faq.html', 'about.html', 'hot-pilates.html'
+]);
+const NEXT_RE = /^([a-z-]+\.html)(\?tipus=[a-z0-9-]{1,40})?(#ora-[A-Za-z0-9_-]{1,64})?$/;
+
+export function safeNextPath(raw) {
+  if (typeof raw !== 'string' || raw.length > 200) return 'index.html';
+  const m = NEXT_RE.exec(raw);
+  return m && NEXT_PAGES.has(m[1]) ? raw : 'index.html';
+}
