@@ -21,6 +21,7 @@ const STATIC_ASSETS = [
   'js/admin-class-store.js',
   'js/ui.js',
   'js/format.js',
+  'js/price-render.js',
   'js/schedule-state.js',
   'js/waitlist.js',
   'js/passes.js',

@@ -23,6 +23,11 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: functions/package-lock.json
+      # A statikus árlista generátorának tesztjei (tools/publish-static.mjs).
+      # Függőségük nincs, a repó gyökeréből futnak.
+      - name: Static publisher tests
+        working-directory: .
+        run: node --test tools/test/*.test.mjs
       - run: npm ci
       - run: npm test
       - run: npm audit --audit-level=moderate

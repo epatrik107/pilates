@@ -1,0 +1,159 @@
+# A keresőknek szóló statikus árlista frissítése az admin adataiból.
+#
+# Az admin az árakat az oldalon szerkeszti, a látogatók azonnal az új árat
+# látják. A Google viszont a HTML-be írt másolatot olvassa: ezt frissíti ez a
+# futás (prices.html, az index.html "priceRange" mezője, sitemap.xml).
+# A munkát a tools/publish-static.mjs végzi, az adatbázist csak olvassa.
+#
+# Szükséges titok: APPCHECK_DEBUG_TOKEN (Settings > Secrets and variables > Actions).
+name: Publish static price list
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Csak próba: semmit nem ír és nem tesz közzé"
+        type: boolean
+        default: true
+  # Az óránkénti futás egyelőre ki van kapcsolva. Bekapcsolás: az alábbi két
+  # sor elejéről töröld a "# " jelet (a behúzás maradjon meg).
+  # schedule:
+  #   - cron: "23 * * * *"
+
+# Alapból semmilyen jog: amit kell, azt a job kapja meg, lejjebb.
+permissions: {}
+
+# Egyszerre csak egy futás: a következő megvárja az előzőt.
+concurrency:
+  group: publish-static
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Csak ebben a repóban és csak a main ágról: másolatban (fork) vagy más
+    # ágról indítva a job kimarad.
+    if: github.ref == 'refs/heads/main' && github.repository == 'epatrik107/pilates'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Tests of the generator
+        run: node --test tools/test/*.test.mjs
+
+      # Írni csak az ütemezett futás ír, vagy a kézi, ha a próba ki van kapcsolva.
+      - name: Choose dry run or publish
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ] || [ "$DRY_RUN" = "false" ]; then
+            echo "write=true" >> "$GITHUB_OUTPUT"
+            echo "Mód: közzététel."
+          else
+            echo "write=false" >> "$GITHUB_OUTPUT"
+            echo "Mód: próba, semmi nem íródik."
+          fi
+
+      - name: Dry run
+        if: steps.mode.outputs.write != 'true'
+        env:
+          APPCHECK_DEBUG_TOKEN: ${{ secrets.APPCHECK_DEBUG_TOKEN }}
+        run: node tools/publish-static.mjs --dry-run
+
+      - name: Generate, commit and push
+        id: publish
+        if: steps.mode.outputs.write == 'true'
+        env:
+          APPCHECK_DEBUG_TOKEN: ${{ secrets.APPCHECK_DEBUG_TOKEN }}
+          COMMIT_MESSAGE: "Update the static price list from the admin data"
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          attempt=1
+          while true; do
+            base="$(git rev-parse HEAD)"
+
+            # Hibánál a szkript nem ír, és a futás itt megáll (piros).
+            node tools/publish-static.mjs --write
+
+            # Engedélylista másodszor is: a szkripttől függetlenül nézzük meg,
+            # mi változott, és csak ez a három fájl kerülhet a commitba.
+            untracked="$(git ls-files --others --exclude-standard)"
+            if [ -n "$untracked" ]; then
+              echo "::error::Váratlan új fájl keletkezett, nincs commit."
+              exit 1
+            fi
+            changed="$(git diff --name-only)"
+            if [ -z "$changed" ]; then
+              echo "Nincs változás, nincs mit közzétenni."
+              exit 0
+            fi
+            while IFS= read -r file; do
+              case "$file" in
+                prices.html|index.html|sitemap.xml) ;;
+                *)
+                  echo "::error::Nem engedélyezett fájl változott, nincs commit."
+                  exit 1
+                  ;;
+              esac
+            done <<< "$changed"
+
+            git add -- prices.html index.html sitemap.xml
+            git commit --quiet -m "$COMMIT_MESSAGE"
+
+            if git push --quiet origin HEAD:refs/heads/main; then
+              echo "Közzétéve: $(git rev-parse --short HEAD)"
+              exit 0
+            fi
+
+            # A push nem ment át. Ha közben más is pusholt a mainre, a friss
+            # állapotból egyszer újragenerálunk; minden más ok valódi hiba.
+            git fetch --quiet origin main
+            if [ "$(git rev-parse origin/main)" = "$base" ]; then
+              echo "::error::A push nem sikerült, pedig a main közben nem változott."
+              exit 1
+            fi
+            if [ "$attempt" -ge 2 ]; then
+              echo "::warning::A main kétszer is megelőzte a futást. A következő futás pótolja."
+              exit 0
+            fi
+            attempt=$((attempt + 1))
+            git reset --quiet --hard origin/main
+          done
+
+      # A GITHUB_TOKEN-nel pusholt commit magától nem indít Pages buildet, ezért
+      # itt kérjük. Akkor is kérjük, ha egy korábbi futás pusholt, de a build
+      # kérése akkor nem sikerült: a mérce az, hogy az élő oldal a mainből épült-e,
+      # és hogy az utolsó build nem hibával ért-e véget.
+      # Ha a kérés hibázik, a futás piros lesz, és a GitHub e-mailt küld.
+      - name: Request the Pages build when the site is behind main
+        if: steps.mode.outputs.write == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head="$(git rev-parse origin/main)"
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq '"\(.commit) \(.status)"')"
+          built="${latest%% *}"
+          status="${latest##* }"
+          if [ "$built" = "$head" ] && [ "$status" != "errored" ]; then
+            echo "Az élő oldal már ebből a commitból épült, nincs teendő."
+            exit 0
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.status'
+          echo "Pages build kérve: ${head:0:7}"
