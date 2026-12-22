@@ -63,7 +63,9 @@ export async function ensureUserProfile(user) {
     return profile;
   } catch (err) {
     console.warn('ensureUserProfile timeout/error:', err.message);
-    return { name: sanitizeName(user.displayName || 'Felhasználó'), email: user.email || '', role: 'user' };
+    // _fallback: nem a Firestore-ból jött (a menü ilyenkor a tárolt állapotot
+    // tartja meg). Ezt az objektumot semmi nem menti el.
+    return { name: sanitizeName(user.displayName || 'Felhasználó'), email: user.email || '', role: 'user', _fallback: true };
   }
 }
 

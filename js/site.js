@@ -19,22 +19,73 @@ function storageSet(key, value) {
 // ── Belépett állapot jelzése (a theme.js a head-ben olvassa) ──
 // A CSS a html[data-auth="in"] alatt elrejti a vendég menüpontjait, így
 // bejelentkezett vendégnél nem villan fel a „Bejelentkezés".
+// Kijelentkezett állapotban a tárolt menüállapot is törlődik (a login.html és
+// a register.html is ezen keresztül takarít).
 export function setSignedInHint(signedIn) {
   authKnown = true;
   storageSet(SIGNED_IN_KEY, signedIn ? '1' : null);
   if (signedIn) document.documentElement.setAttribute('data-auth', 'in');
-  else document.documentElement.removeAttribute('data-auth');
+  else {
+    document.documentElement.removeAttribute('data-auth');
+    hideNavUser();
+  }
+}
+
+// ── Belépett vendég menüpontjai (a theme.js építi, a window.bsNavUser-rel) ──
+// Tárolt menüállapot: { uid, name, admin } a bs-nav-user kulcson. A theme.js
+// ebből teszi ki a pontokat az első festés előtt; a ui.js az auth és a profil
+// megérkezése után ezekkel a függvényekkel frissíti vagy törli.
+const NAV_USER_KEY = 'bs-nav-user';
+const navUser = () => window.bsNavUser || null;
+
+export function readNavUser() {
+  const raw = storageGet(NAV_USER_KEY);
+  return raw ? (navUser()?.parse(raw) ?? null) : null;
+}
+
+// Kiteszi (vagy változatlanul hagyja) a pontokat, és megjegyzi az állapotot.
+export function showNavUser(state) {
+  const clean = { uid: String(state.uid), name: String(state.name), admin: state.admin === true };
+  storageSet(NAV_USER_KEY, JSON.stringify(clean));
+  navUser()?.render(clean);
+}
+
+export function hideNavUser() {
+  storageSet(NAV_USER_KEY, null);
+  navUser()?.remove();
+}
+
+// A Kijelentkezés gomb a korán (Firebase nélkül) kitett pontból is működik:
+// kattintáskor tölti be az auth.js-t, ha még nincs meg.
+async function onLogoutClick(e) {
+  const btn = e.target.closest?.('#logout-btn');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const { logoutUser } = await import('./auth.js');
+    await logoutUser();
+  } catch (err) {
+    console.warn('Kijelentkezés:', err);
+    btn.disabled = false;
+    return;
+  }
+  setSignedInHint(false);
+  window.location.href = 'login.html';
 }
 
 // A jelzés túlélheti a munkamenetet (például „Maradjak bejelentkezve" nélkül
 // bezárt böngésző). Ha a Firebase nem válaszol időben (lassú hálózat, offline),
-// a vendég menüpontjai visszajönnek, hogy a „Bejelentkezés" mindig elérhető legyen.
+// a vendég menüpontjai visszajönnek, a belépett pontok és a tárolt menüállapot
+// eltűnnek, hogy a „Bejelentkezés" mindig elérhető legyen. Ha később mégis
+// megjön a belépés, a ui.js újra kiteszi őket.
 let authKnown = false;
 const AUTH_HINT_TIMEOUT_MS = 4000;
 function expireStaleSignedInHint() {
   if (document.documentElement.getAttribute('data-auth') !== 'in') return;
   setTimeout(() => {
-    if (!authKnown) document.documentElement.removeAttribute('data-auth');
+    if (authKnown) return;
+    document.documentElement.removeAttribute('data-auth');
+    hideNavUser();
   }, AUTH_HINT_TIMEOUT_MS);
 }
 
@@ -178,8 +229,15 @@ export function initSite() {
   if (window.__bsSiteInit) return;
   window.__bsSiteInit = true;
   document.addEventListener('click', onThemeClick);
+  document.addEventListener('click', onLogoutClick);
   syncThemeToggle();
   initNavbarToggleFallback();
+  // Tartalék: ha a theme.js megfigyelője nem tette ki a pontokat, most (azonos
+  // állapotnál a DOM-hoz nem nyúl).
+  if (document.documentElement.getAttribute('data-auth') === 'in') {
+    const known = readNavUser();
+    if (known) navUser()?.render(known);
+  }
   markCurrentNav();
   expireStaleSignedInHint();
   initCookieConsent();

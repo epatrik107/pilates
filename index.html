@@ -134,10 +134,10 @@
     <!-- Bemutatkozás (M10, SEO3): statikus, a keresőknek és az új látogatónak -->
     <header class="schedule-intro text-center">
       <h1 class="schedule-h1 font-display fw-bold"><span class="h1-part">Pilates Esztergomban:</span> <span class="h1-part">órarend és foglalás</span></h1>
-      <p class="schedule-intro-lead">Kis csoportos órák a Batthyány Lajos u. 11. alatt.</p>
       <p class="schedule-intro-links">
-        <a href="faq.html#elso-alkalom" class="btn btn-sage-outline intro-link">Először jössz?</a>
-        <a href="prices.html" class="btn btn-sage-outline intro-link">Árak</a>
+        <a href="faq.html#elso-alkalom" class="intro-link">Először jössz?</a>
+        <span class="intro-sep" aria-hidden="true">|</span>
+        <a href="prices.html" class="intro-link">Árak</a>
       </p>
     </header>
 
@@ -281,6 +281,8 @@
     // ── Állapot ─────────────────────────────────────────────
     // phase: 'skeleton' | 'snapshot' | 'live' | 'snapshot-failed' | 'error'
     const emptyUserData = (uid) => ({ uid, status: uid ? 'loading' : 'idle', bookings: new Map(), waitlist: new Map() });
+    // A belépett állapot jelzője az oldal betöltésekor (lásd textSignedIn).
+    const hintAtLoad = document.documentElement.getAttribute('data-auth') === 'in';
     const state = {
       phase: 'skeleton',
       classes: [], classTypes: [],
@@ -595,6 +597,12 @@
       'data-schedule-show-full', 'Betelt órák mutatása');
     const noTypeHtml = (label) => emptyBox(`Most nincs meghirdetett ${escapeHtml(label)} óra.`, 'data-schedule-show-all', 'Minden óra mutatása');
 
+    // A várólista-szövegek belépett vagy kijelentkezett változata. Amíg az auth
+    // nem ismert (pillanatkép), a head-ben beállított jelző (data-auth) dönt,
+    // így belépett vendégnél a szöveg nem vált át betöltés közben. A jelzőt
+    // egyszer, induláskor olvassuk: a 4 mp-es lejárat után sem vált át.
+    const textSignedIn = () => state.authKnown ? !!state.user : hintAtLoad;
+
     // M10: ha a közelgő órák legalább fele betelt, egy mondat a várólistáról.
     const waitlistNoteHtml = (signedIn) => `<p class="schedule-waitlist-note">${signedIn
       ? 'Sok óra betelt. Feliratkozhatsz a várólistára, és e-mailt küldünk, ha felszabadul egy hely.'
@@ -836,7 +844,7 @@
         } else if (opts.onlyFree && filterClasses(upcoming, { ...opts, onlyFree: false }).length) {
           const narrowed = opts.type !== 'all' || opts.instructor !== 'all' || opts.days.size < 7;
           text = allFullText(narrowed);
-          empty = allFullHtml(!!state.user, narrowed); kind = narrowed ? 'allfull-sel' : 'allfull';
+          empty = allFullHtml(textSignedIn(), narrowed); kind = narrowed ? 'allfull-sel' : 'allfull';
         }
         container.innerHTML = banner + empty;
         return showBanner ? announceState('banner', 'Nem sikerült frissíteni az órarendet.') : announceState(kind, text);
@@ -847,7 +855,7 @@
       const multi = instructors.length > 1;
       const full = upcoming.filter(c => seatInfo(c).isFull).length;
       let html = banner + '<div class="schedule-prelude">' +
-        (full * 2 >= upcoming.length ? waitlistNoteHtml(!!state.user) : '') +
+        (full * 2 >= upcoming.length ? waitlistNoteHtml(textSignedIn()) : '') +
         (instructors.length === 1
           ? `<div class="schedule-instructor d-md-none"><img class="instructor-avatar" src="${escapeHtml(state.photoUrl)}" alt="" width="32" height="32"><span>Oktató: <strong>${escapeHtml(instructors[0])}</strong></span></div>`
           : '') +

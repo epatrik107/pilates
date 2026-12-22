@@ -50,10 +50,15 @@ html:not([data-theme="dark"]) .theme-toggle .icon-sun,
    így nem villan fel a „Bejelentkezés". A belépés és regisztráció oldalon nem. */
 [data-nav-guest][hidden],
 html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !important; }
+/* A belépett pontok (a theme.js a tárolt állapotból teszi ki) csak a jelzővel
+   látszanak: lejárt munkamenetnél vagy kijelentkezéskor azonnal eltűnnek. */
+html:not([data-auth="in"]) [data-nav-user] { display: none !important; }
 
 .navbar-toggler { min-width: 44px; min-height: 44px; }
 
 /* Kijelentkezés: piros, mint korábban, de sötét módban is olvasható. */
+/* „Szia, név!": hosszú névnél három ponttal levágva, hogy a menü ne törjön. */
+.nav-hello { display: inline-block; max-width: 12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .navbar .nav-logout { color: #b02a37 !important; }
 [data-theme="dark"] .navbar .nav-logout { color: #ea868f !important; }
 
@@ -108,14 +113,22 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
 /* ── Főoldal: bemutatkozás (M10, SEO3) ─────────────────────── */
 .schedule-main { padding-top: .5rem; padding-bottom: 1.5rem; }
 @media (min-width: 768px) { .schedule-main { padding-top: 1.5rem; } }
-.schedule-intro { margin-bottom: .5rem; }
+.schedule-intro { margin-bottom: .75rem; }
 .schedule-h1 { font-size: clamp(1.6rem, 6.5vw, 2.5rem); line-height: 1.15; color: var(--sage-800); margin: 0 0 .25rem; }
-/* Közepes szélességen a cím mindig a kettőspontnál törik: így a betűtípus
-   betöltésekor (a tartalék Georgia szélesebb) nem változik a sorok száma. */
-@media (min-width: 576px) and (max-width: 991.98px) { .schedule-h1 .h1-part { display: block; } }
-.schedule-intro-lead { font-size: .9rem; line-height: 1.4; color: #4a4a4a; max-width: 36rem; margin: 0 auto .5rem; }
-.schedule-intro-links { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem; margin: 0; }
-.intro-link { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: .375rem 1rem; }
+/* 992 px alatt a cím mindig a kettőspontnál törik: így nem marad egy szó
+   magában, és a betűtípus betöltésekor sem változik a sorok száma. */
+@media (max-width: 991.98px) { .schedule-h1 .h1-part { display: block; } }
+/* Két szöveges link a cím alatt, középen, vékony elválasztóval. Az érintési
+   felület 44 px magas (inline-flex + padding), a szöveg aláhúzott. */
+.schedule-intro-links { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; margin: 0; }
+.intro-link {
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: .25rem .75rem;
+  color: var(--sage-700); font-weight: 500; text-decoration: underline; text-underline-offset: 3px;
+}
+.intro-link:hover { color: var(--sage-800); }
+/* Díszítő elválasztó (aria-hidden), de így is legalább 4,5:1 kontrasztú. */
+.intro-sep { color: var(--sage-600); }
+[data-theme="dark"] .intro-sep { color: var(--sage-500); }
 
 /* Alsó bemutatkozó szöveg */
 .home-about { max-width: 44rem; margin-top: 3rem; font-size: .925rem; line-height: 1.6; color: #595959; }
@@ -124,11 +137,18 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
 .home-about a { color: var(--sage-700); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── Órarend szűrők (M2) ─────────────────────────────────── */
-.schedule-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.schedule-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .filter-chip { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: .375rem .625rem; white-space: nowrap; }
 .schedule-filters { margin-bottom: .75rem; }
 .schedule-filters .card-body { padding: .75rem; }
 @media (max-width: 767.98px) { .schedule-filters:not(.is-open) { display: none; } }
+/* Mobilon a „Szűrők" és a „Csak szabad helyek" két egyforma oszlop, teljes
+   szélességben, középre zárt felirattal. 360 px alatt a felirat két sorba
+   törhet; ilyenkor a rács mindkét gombot azonos magasra nyújtja. */
+@media (max-width: 767.98px) {
+  .schedule-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: .5rem; }
+  .schedule-toolbar .filter-chip { width: 100%; padding: .375rem; white-space: normal; text-align: center; line-height: 1.2; }
+}
 .day-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
 /* 375 px-en még 7 oszlop fér el 44 px-es választókkal; ennél keskenyebben két sor. */
 @media (max-width: 767.98px) { .schedule-filters .card-body { padding: .5rem; } }
@@ -169,7 +189,7 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
    átlátszó hátteret): a fókuszált gomb ne nézzen ki másik állapotnak. */
 .btn-sage.schedule-action-btn:focus-visible { background: var(--sage-600); color: var(--btn-sage-fg); border-color: transparent; }
 .btn-sage-outline.schedule-action-btn:focus-visible, .btn-sage-outline.filter-chip:focus-visible,
-.btn-sage-outline.intro-link:focus-visible, .btn-sage-outline.schedule-details-link:focus-visible { color: var(--sage-700); border-color: var(--sage-300); }
+.btn-sage-outline.schedule-details-link:focus-visible { color: var(--sage-700); border-color: var(--sage-300); }
 .schedule-login-wl:focus-visible { background: var(--bs-body-bg); }
 
 /* ── Schedule table ──────────────────────────────────────── */
@@ -266,13 +286,16 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
 .seat-ok { color: #146c43; }
 .seat-few, .seat-full { color: #b02a37; }
 
-/* Egy oktatónál a lista fölött egyszer (mobilon), és a várólista mondat */
+/* Egy oktatónál a lista fölött egyszer (mobilon), és a várólista mondat.
+   A szűrősor, a várólista-mondat, az oktató sora és az órarend között
+   egységesen 12 px a térköz. */
 .schedule-prelude:empty { display: none; }
-.schedule-prelude { margin-bottom: .375rem; }
+.schedule-prelude { display: flex; flex-direction: column; gap: .75rem; margin-bottom: .75rem; }
+/* Asztalon az oktatósáv rejtett: várólista-mondat nélkül ne maradjon üres hely. */
+@media (min-width: 768px) { .schedule-prelude:not(:has(.schedule-waitlist-note)) { display: none; } }
 .schedule-instructor { display: flex; align-items: center; gap: .5rem; min-height: 32px; font-size: .9rem; color: var(--sage-800); }
 .schedule-instructor .instructor-avatar, .schedule-instructor .sk-avatar { width: 32px; height: 32px; min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; border-width: 1px; }
-.schedule-waitlist-note { font-size: .8125rem; line-height: 1.35; color: var(--sage-800); margin: 0 0 .5rem; padding-left: .625rem; border-left: 3px solid var(--sage-300); }
-.schedule-waitlist-note:last-child { margin-bottom: 0; }
+.schedule-waitlist-note { font-size: .8125rem; line-height: 1.35; color: var(--sage-800); margin: 0; padding-left: .625rem; border-left: 3px solid var(--sage-300); }
 
 /* F3: lenyíló részletek */
 .schedule-details { padding: .5rem 0 .25rem; font-size: .9rem; }
@@ -618,7 +641,6 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .form-check-input:checked { background-color: var(--sage-600); border-color: var(--sage-600); }
 
 [data-theme="dark"] .schedule-date-header { background: var(--sage-400); }
-[data-theme="dark"] .schedule-intro-lead { color: #cfc3b5; }
 [data-theme="dark"] .home-about { color: #b8aa9a; }
 [data-theme="dark"] .schedule-row-title { color: #e0d8d0; }
 [data-theme="dark"] .schedule-row-meta { color: #b8aa9a; }

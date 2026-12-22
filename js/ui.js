@@ -1,7 +1,12 @@
 import { auth, onAuthStateChanged } from './firebase-config.js';
 import { logoutUser, getUserProfile, ensureUserProfile } from './auth.js';
 import { escapeHtml, formatDate, safeNextPath } from './format.js';
-import { initSite, markCurrentNav, setSignedInHint, currentPage } from './site.js';
+// Névtér-import: ha élesítés után egy régi, gyorsítótárból jövő site.js-ben még
+// nincsenek meg az új függvények, az oldal ne álljon le (a nevesített import
+// ilyenkor SyntaxErrorral az egész modult megállítaná), csak a menü maradjon
+// a régi a következő betöltésig.
+import * as site from './site.js';
+const { initSite, markCurrentNav, setSignedInHint, currentPage } = site;
 
 // A többi oldal továbbra is innen importálja őket.
 export { escapeHtml, formatDate };
@@ -145,6 +150,9 @@ export function showLoading(container) {
 // A menü statikus a HTML-ben (index, árlista, óratípusok, GYIK, Rólam,
 // Bejelentkezés, Regisztráció, témaváltó). Belépett vendégnél ez a függvény
 // elrejti a [data-nav-guest] pontokat, és [data-nav-user] pontokat ad hozzá.
+// Az utolsó ismert állapotból (bs-nav-user) ezeket a theme.js már az első
+// festés előtt kiteszi; itt az auth és a profil csak megerősíti vagy javítja,
+// így oldalváltáskor nem tűnnek el. A Kijelentkezés gombot a site.js kezeli.
 // A belépés és a regisztráció oldalon nem fut (az ensureUserProfile írhat).
 export function initNavbar() {
   initSite();
@@ -153,54 +161,72 @@ export function initNavbar() {
   const navRight = document.getElementById('nav-right');
   if (!navLinks || !navRight) return;
   const guestItems = [...navRight.querySelectorAll('[data-nav-guest]')];
-  const themeItem = navRight.querySelector('[data-nav-theme]');
   let gen = 0; // kijelentkezés vagy fiókváltás az ensureUserProfile alatt
 
-  const item = (html) => {
-    const li = document.createElement('li');
-    li.className = 'nav-item';
-    li.setAttribute('data-nav-user', '');
-    li.innerHTML = html;
-    return li;
+  // Tartalék: élesítés után egy régi (gyorsítótárból jövő) site.js vagy
+  // theme.js mellett a belépett pontokat a ui.js rajzolja ki.
+  const fallback = !site.showNavUser || !window.bsNavUser?.render;
+  const dropNavUser = () => {
+    site.hideNavUser?.();
+    document.querySelectorAll('[data-nav-user]').forEach(li => li.remove());
+  };
+  const drawFallback = (s) => {
+    document.querySelectorAll('[data-nav-user]').forEach(li => li.remove());
+    const item = (el, cls = '') => {
+      const li = document.createElement('li');
+      li.className = `nav-item ${cls}`.trim();
+      li.setAttribute('data-nav-user', '');
+      li.append(el);
+      return li;
+    };
+    const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+    const link = (href, text) => item(Object.assign(el('a', 'nav-link', text), { href }));
+    navLinks.append(s.admin ? link('admin.html', 'Admin') : link('bookings.html', 'Foglalásaim'), link('profile.html', 'Profilom'));
+    const btn = Object.assign(el('button', 'nav-link nav-logout fw-medium border-0 bg-transparent', 'Kijelentkezés'), { type: 'button', id: 'logout-btn' });
+    // A régi site.js-ben nincs delegált kezelő; az újjal ne fusson kétszer.
+    if (!site.showNavUser) btn.addEventListener('click', async () => {
+      await logoutUser();
+      setSignedInHint(false);
+      window.location.href = 'login.html';
+    });
+    const themeItem = navRight.querySelector('[data-nav-theme]');
+    navRight.insertBefore(item(el('span', 'navbar-text small fw-medium text-sage nav-hello', `Szia, ${s.name}!`), 'd-none d-lg-flex align-items-center'), themeItem);
+    navRight.insertBefore(item(btn), themeItem);
   };
 
   onAuthStateChanged(auth, async (user) => {
     const my = ++gen;
-    document.querySelectorAll('[data-nav-user]').forEach(li => li.remove());
 
     if (!user) {
       guestItems.forEach(li => { li.hidden = false; });
-      setSignedInHint(false);
+      setSignedInHint(false); // a belépett pontok és a tárolt állapot is törlődik
+      if (fallback) dropNavUser();
       markCurrentNav();
       return;
     }
+
+    // Másik fiók lépett be (például egy másik fülön): a régi neve és admin
+    // pontja azonnal eltűnik, nem várja meg a profilt. A tárolt és a kitett
+    // pontok uid-ját is összevetjük.
+    const known = site.readNavUser?.();
+    const shownUid = navRight.getAttribute('data-nav-user-uid');
+    if ((known && known.uid !== user.uid) || (shownUid && shownUid !== user.uid)) dropNavUser();
 
     guestItems.forEach(li => { li.hidden = true; });
     setSignedInHint(true);
 
     const profile = await ensureUserProfile(user).catch(() => null);
     if (my !== gen) return;
-    const role = profile?.role || 'user';
-    const name = profile?.name || user.displayName || 'Felhasználó';
-
-    navLinks.append(
-      role === 'admin'
-        ? item('<a href="admin.html" class="nav-link">Admin</a>')
-        : item('<a href="bookings.html" class="nav-link">Foglalásaim</a>'),
-      item('<a href="profile.html" class="nav-link">Profilom</a>')
-    );
-
-    const hello = item(`<span class="navbar-text small fw-medium text-sage">Szia, ${escapeHtml(name)}!</span>`);
-    hello.classList.add('d-none', 'd-lg-flex', 'align-items-center');
-    const logout = item('<button type="button" id="logout-btn" class="nav-link nav-logout fw-medium border-0 bg-transparent">Kijelentkezés</button>');
-    navRight.insertBefore(hello, themeItem);
-    navRight.insertBefore(logout, themeItem);
-    logout.querySelector('button').addEventListener('click', async () => {
-      await logoutUser();
-      setSignedInHint(false);
-      window.location.href = 'login.html';
-    });
-
+    // Profilhiba (időtúllépés, offline) esetén ugyanennek a fióknak a tárolt
+    // állapota marad, nem írjuk felül az alapértelmezettel (például admin).
+    const sameKnown = known && known.uid === user.uid ? known : null;
+    const state = (!profile || profile._fallback) && sameKnown ? sameKnown : {
+      uid: user.uid,
+      admin: profile?.role === 'admin',
+      name: profile?.name || user.displayName || 'Felhasználó'
+    };
+    if (fallback) drawFallback(state);
+    site.showNavUser?.(state);
     markCurrentNav();
   });
 }

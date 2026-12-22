@@ -180,7 +180,7 @@
 
     onAuthStateChanged(auth, (user) => {
       if (!user) setSignedInHint(false);
-      if (user && !isRegistering) window.location.replace(NEXT);
+      if (user && !isRegistering) { setSignedInHint(true); window.location.replace(NEXT); }
     });
 
     const form        = document.getElementById('register-form');

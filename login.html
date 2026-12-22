@@ -297,7 +297,9 @@
     onAuthStateChanged(auth, (user) => {
       if (!user) setSignedInHint(false);
       if (mode === 'resetPassword' || mode === 'verifyEmail' || mode === 'recoverEmail') return;
-      if (user && user.emailVerified) window.location.replace(NEXT);
+      // A jelző már az átirányítás előtt beáll, így a következő oldalon a
+      // „Bejelentkezés” menüpont egy pillanatra sem villan fel.
+      if (user && user.emailVerified) { setSignedInHint(true); window.location.replace(NEXT); }
     });
 
     const form     = document.getElementById('login-form');
