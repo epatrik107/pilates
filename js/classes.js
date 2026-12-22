@@ -44,15 +44,33 @@ const DEFAULT_CLASS_TYPES = [
   { value: 'maganora',            label: 'Magánóra',            bgColor: '#3a87fe', textColor: '#a7c6ff' },
 ];
 
+// A szigorú (admin) olvasás csak a kiszolgálótól kapott választ fogadja el.
+// Ha a Firestore nem éri el a kiszolgálót, a getDoc vagy hibát dob, vagy a
+// helyi gyorsítótárból válaszol: szerkesztéshez egyik sem jó kiindulás.
+function assertSettingsFromServer(snap, what) {
+  if (!snap.metadata.fromCache) return;
+  const err = new Error(`${what} nem sikerült letölteni (nincs kapcsolat a kiszolgálóval).`);
+  err.code = 'unavailable';
+  throw err;
+}
+
 // ── Get class types from Firestore ───────────────────────────
-export async function getClassTypes() {
+// Alapból (vendégoldalak) hibánál is az alaplistát adja, így az órarend
+// megjelenik. strict: true (admin): a „nincs adat" (alaplista) és a „nem
+// sikerült betölteni" (hiba) külön eset, mert az admin a betöltött listát
+// menti vissza, és egy sikertelen betöltés után az alaplistával felülírná
+// az éles típusokat.
+export async function getClassTypes({ strict = false } = {}) {
   try {
     const snap = await getDoc(doc(db, 'settings', 'classTypes'));
+    if (strict) assertSettingsFromServer(snap, 'Az óratípusokat');
     if (snap.exists() && snap.data().types?.length) return snap.data().types;
   } catch (err) {
+    if (strict) throw err;
     console.warn('getClassTypes error:', err.message);
   }
-  return DEFAULT_CLASS_TYPES;
+  // Másolat: az admin helyben módosítja a listát, az alaplista ne változzon vele.
+  return DEFAULT_CLASS_TYPES.map(t => ({ ...t }));
 }
 
 // ── Save class types to Firestore (admin) ────────────────────
@@ -227,11 +245,18 @@ export async function createRecurringClasses(data, weeks) {
 }
 
 // ── Pricing (stored in public settings) ─────────────────
-export async function getPricing() {
+// Alapból (vendégoldalak) hibánál is üres listát ad, ott a statikus árlista
+// marad kint. strict: true (admin): a „nincs adat" (üres lista) és a „nem
+// sikerült betölteni" (hiba) külön eset, hogy egy sikertelen betöltés utáni
+// mentés ne írja felül üres listával az éles árakat.
+export async function getPricing({ strict = false } = {}) {
   try {
     const snap = await getDoc(doc(db, 'settings', 'pricing'));
+    if (strict) assertSettingsFromServer(snap, 'Az árlistát');
     if (snap.exists() && snap.data().items?.length) return snap.data().items;
-  } catch {}
+  } catch (err) {
+    if (strict) throw err;
+  }
   return [];
 }
 
@@ -242,8 +267,9 @@ export async function savePricing(items) {
 // ── Instagram tiles on the about page (stored in public settings) ──
 // tiles: [{ link, image (4:5 data URL), alt }]. Throws on read errors so the
 // admin never saves over tiles it could not load.
-export async function getInstagramTiles() {
+export async function getInstagramTiles({ strict = false } = {}) {
   const snap = await getDoc(doc(db, 'settings', 'instagram'));
+  if (strict) assertSettingsFromServer(snap, 'Az Instagram-csempéket');
   const tiles = snap.exists() ? snap.data().tiles : null;
   return Array.isArray(tiles) ? tiles : [];
 }

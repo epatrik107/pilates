@@ -28,19 +28,6 @@ const firebaseConfig = {
 };
 
 // ============================================================
-//  GOOGLE CALENDAR API CONFIGURATION (optional)
-//  PRODUCTION: Also restrict this key's HTTP referrers in
-//  Google Cloud Console (same steps as the Firebase key above).
-// ============================================================
-// IMPORTANT: Use a SEPARATE, scope-restricted API key for Google Calendar.
-// Google Cloud Console → APIs & Services → Credentials → Create API Key
-// → Restrict to "Google Calendar API" only + add HTTP referrer restrictions.
-const googleCalendarConfig = {
-  clientId: "443002743783-oihpqtepcddfobor5abprjk5gh54ra0r.apps.googleusercontent.com",
-  apiKey:   "AIzaSyD2lNojoM0RLDFFDWK4qwKOZwppGgRNp6E", // TODO: Replace with a separate Calendar-only API key
-};
-
-// ============================================================
 //  FIREBASE APP CHECK CONFIGURATION (recommended for production)
 //  Protects against quota exhaustion (Denial of Wallet) and
 //  automated abuse. reCAPTCHA v3 runs invisibly.
@@ -60,6 +47,11 @@ const googleCalendarConfig = {
 const appCheckConfig = {
   recaptchaSiteKey: "6LcAEZ0sAAAAAIV4SAuZQBIGRkCWWS4CkEmcyTed",
 };
+
+// ÁTMENETI (H5): a Google Naptár szinkron megszűnt, a beállításai törölve.
+// Az üres export csak addig marad, amíg egy élesítés előtti, gyorsítótárból jövő
+// bookings.html még importálja. 2027. február 1. után törölhető.
+const googleCalendarConfig = { clientId: '', apiKey: '' };
 
 const app = initializeApp(firebaseConfig);
 

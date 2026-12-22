@@ -102,17 +102,37 @@
     import { initNavbar, requireAuth, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
     import { getUserProfile } from './js/auth.js';
     import { auth as authInstance } from './js/firebase-config.js';
-    import { googleCalendarConfig } from './js/firebase-config.js';
-    import { getUserBookings, getUserPastBookings, cancelBooking, saveCalendarEventId } from './js/bookings.js';
+    import { getUserBookings, getUserPastBookings, cancelBooking } from './js/bookings.js';
     import { getUserWaitlistEntries, leaveWaitlist } from './js/waitlist.js';
-    import {
-      generateGoogleCalendarUrl,
-      initGoogleCalendarAPI,
-      isGoogleCalendarAPIConfigured,
-      addEventToGoogleCalendar
-    } from './js/google-calendar.js';
 
     initNavbar();
+
+    // ── „Naptár" gomb: előre kitöltött esemény a Google Naptár weboldalán ──
+    // Sima link: a vendég a saját Google-fiókjában menti el az eseményt, az
+    // oldal nem kér hozzáférést a naptárához, és nem tárol róla semmit.
+    function toGCalDateStr(dateStr, timeStr, addMinutes = 0) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const [h, min]  = timeStr.split(':').map(Number);
+      const dt = new Date(y, m - 1, d, h, min + addMinutes);
+
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dt.getFullYear()}${pad(dt.getMonth()+1)}${pad(dt.getDate())}T${pad(dt.getHours())}${pad(dt.getMinutes())}00`;
+    }
+
+    function generateGoogleCalendarUrl(classData) {
+      const start = toGCalDateStr(classData.date, classData.startTime);
+      const end   = toGCalDateStr(classData.date, classData.startTime, classData.duration || 60);
+
+      const params = new URLSearchParams({
+        action:   'TEMPLATE',
+        text:     classData.title,
+        dates:    `${start}/${end}`,
+        details:  `Edzo: ${classData.instructorName || ''}\n${classData.description || ''}\n\nFoglalva a Balance Studio alkalmazasbol`,
+        location: classData.location || 'Balance Studio',
+      });
+
+      return `https://calendar.google.com/calendar/render?${params.toString()}`;
+    }
 
     // ── iCal (.ics) client-side builder ────────────────────────
     function escapeICSText(value = '') {
@@ -148,10 +168,6 @@
       const a = document.createElement('a');
       a.href = url; a.download = `balance-studio-${b.classDate}.ics`; a.click();
       URL.revokeObjectURL(url);
-    }
-
-    if (googleCalendarConfig.clientId && googleCalendarConfig.apiKey) {
-      initGoogleCalendarAPI(googleCalendarConfig.clientId, googleCalendarConfig.apiKey).catch(() => {});
     }
 
     // ── Elmaradt és áthelyezett órák ───────────────────────────
@@ -255,7 +271,6 @@
               instructorName: b.instructorName || '',
               description: b.classDescription || '',
             });
-            const hasCalEvent = !!b.calendarEventId;
             const classStart = new Date(`${b.classDate}T${b.classStartTime || '00:00'}`);
             const now = new Date();
             const hoursUntil = (classStart - now) / 3600000;
@@ -277,31 +292,14 @@
                   </p>
                   ${moved?.text ? `<p class="small booking-moved-note mt-1 mb-0"><span class="badge badge-moved me-1">Változott</span>${moved.text}</p>` : ''}
                   ${moved?.until ? `<p class="small booking-moved-note mt-1 mb-0">${moved.until}</p>` : ''}
-                  ${hasCalEvent ? '<p class="small text-success mt-1 mb-0 d-flex align-items-center gap-1">' + calIcon + ' Szinkronizálva a Google Naptárral</p>' : ''}
                   ${graceMinLeft > 0 ? `<p class="small text-warning mt-1 mb-0">Még ${graceMinLeft} percig lemondható</p>` : !canCancel ? '<p class="small text-warning mt-1 mb-0">Lemondás már nem lehetséges (48 órán belül)</p>' : ''}
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-shrink-0 align-self-start">
-                  ${!hasCalEvent
-                    ? isGoogleCalendarAPIConfigured()
-                      ? `<button type="button" class="gcal-sync-btn btn btn-sm btn-sage-outline d-inline-flex align-items-center gap-1"
-                                 data-booking-id="${escapeHtml(b.id)}"
-                                 data-class-title="${escapeHtml(b.classTitle)}"
-                                 data-class-date="${escapeHtml(b.classDate)}"
-                                 data-class-time="${escapeHtml(b.classStartTime)}"
-                                 data-class-duration="${escapeHtml(String(b.classDuration || 60))}"
-                                 data-class-location="${escapeHtml(b.classLocation || '')}"
-                                 data-instructor="${escapeHtml(b.instructorName || '')}"
-                                 data-description="${escapeHtml(b.classDescription || '')}"
-                                 title="Szinkronizálás a Google Naptárral">
-                          ${calIcon} Naptár
-                        </button>`
-                      : `<a href="${gcalUrl}" target="_blank" rel="noopener"
-                            class="btn btn-sm btn-sage-outline d-inline-flex align-items-center gap-1"
-                            title="Hozzáadás a Google Naptárhoz">
-                          ${calIcon} Naptár
-                        </a>`
-                    : ''
-                  }
+                  <a href="${gcalUrl}" target="_blank" rel="noopener"
+                     class="btn btn-sm btn-sage-outline d-inline-flex align-items-center gap-1"
+                     title="Hozzáadás a Google Naptárhoz">
+                    ${calIcon} Naptár
+                  </a>
                   <button type="button" class="ical-btn btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
                           data-class-title="${escapeHtml(b.classTitle)}"
                           data-class-date="${escapeHtml(b.classDate)}"
@@ -336,35 +334,6 @@
             classLocation: btn.dataset.classLocation,
             instructorName: btn.dataset.instructor,
           });
-        });
-      });
-
-      container.querySelectorAll('.gcal-sync-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          btn.textContent = 'Szinkron...';
-
-          try {
-            const classData = {
-              title: btn.dataset.classTitle,
-              date: btn.dataset.classDate,
-              startTime: btn.dataset.classTime,
-              duration: parseInt(btn.dataset.classDuration) || 60,
-              location: btn.dataset.classLocation,
-              instructorName: btn.dataset.instructor,
-              description: btn.dataset.description,
-            };
-            const eventId = await addEventToGoogleCalendar(classData);
-            await saveCalendarEventId(btn.dataset.bookingId, eventId);
-            showToast('Esemény hozzáadva a Google Naptárhoz!', 'success');
-
-            const user = (await import('./js/firebase-config.js')).auth.currentUser;
-            loadBookings(user.uid);
-          } catch (err) {
-            showToast('Naptár szinkron hiba: ' + err.message, 'error');
-            btn.disabled = false;
-            btn.innerHTML = `${calIcon} Naptár`;
-          }
         });
       });
 

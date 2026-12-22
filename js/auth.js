@@ -291,12 +291,22 @@ export async function logoutUser() {
 }
 
 // ── Get user profile from Firestore ─────────────────────────
-export async function getUserProfile(uid) {
+// Alapból hibánál és időtúllépésnél (6 mp) is null-t ad, ugyanúgy, mint ha
+// nem lenne profil. strict: true (requireAdmin): a „nincs profil" (null) és a
+// „nem sikerült betölteni" (hiba) külön eset, és a válaszra tovább vár, mert
+// lassú hálózaton a profil 6 mp után is megjöhet. A hívó közben „Betöltés..."
+// üzenetet mutat, hiba után pedig újrapróbálja.
+const STRICT_PROFILE_TIMEOUT_MS = 30000;
+export async function getUserProfile(uid, { strict = false } = {}) {
   try {
-    const snap = await withTimeout(getDoc(doc(db, 'users', uid)));
-    return snap.exists() ? snap.data() : null;
+    const snap = await withTimeout(getDoc(doc(db, 'users', uid)), strict ? STRICT_PROFILE_TIMEOUT_MS : 6000);
+    // Kiszolgáló nélkül (helyi gyorsítótárból) a válasz nem bizonyosság.
+    if (strict && snap.metadata.fromCache) throw new Error('offline');
+    if (snap.exists()) return snap.data();
+    return null;
   } catch (err) {
     console.warn('getUserProfile timeout/error:', err.message);
+    if (strict) throw err;
     return null;
   }
 }

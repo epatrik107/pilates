@@ -3,7 +3,6 @@ import {
   query, where, orderBy
 } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js';
 import { db, functions, httpsCallable } from './firebase-config.js';
-import { removeEventFromGoogleCalendar, isGoogleCalendarAPIConfigured } from './google-calendar.js';
 
 const bookingsRef = collection(db, 'bookings');
 
@@ -18,32 +17,17 @@ export async function bookClass(user, classData) {
   return createBooking({ classId: classData.id });
 }
 
-// ── Save Google Calendar event ID to a booking ──────────────
-export async function saveCalendarEventId(bookingId, calendarEventId) {
-  const ref = doc(db, 'bookings', bookingId);
-  await updateDoc(ref, { calendarEventId });
-}
+// ÁTMENETI (H5): a Google Naptár szinkron megszűnt, ez a függvény nem ír semmit.
+// Csak addig marad, amíg egy élesítés előtti, gyorsítótárból jövő bookings.html
+// még importálja. 2027. február 1. után törölhető.
+export async function saveCalendarEventId() {}
 
 // ═══════════════════════════════════════════════════════════
 //  CANCEL BOOKING
-//  Google Calendar cleanup stays client-side; the booking delete
-//  and counter decrement run server-side in one transaction.
+//  The booking delete and counter decrement run server-side in
+//  one transaction.
 // ═══════════════════════════════════════════════════════════
 export async function cancelBooking(bookingId) {
-  if (isGoogleCalendarAPIConfigured()) {
-    try {
-      const snap = await getDoc(doc(db, 'bookings', bookingId));
-      if (snap.exists()) {
-        const eventId = snap.data().calendarEventId;
-        if (eventId) {
-          await removeEventFromGoogleCalendar(eventId);
-        }
-      }
-    } catch (err) {
-      console.warn('Calendar event removal skipped:', err);
-    }
-  }
-
   const cancelBookingCallable = httpsCallable(functions, 'cancelBooking');
   await cancelBookingCallable({ bookingId });
 }

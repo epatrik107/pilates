@@ -137,7 +137,9 @@
           <button type="button" id="toggle-types" class="btn btn-sm btn-sage-outline">Kezelés</button>
         </div>
 
-        <div id="types-badges" class="d-flex flex-wrap gap-2"></div>
+        <div id="types-badges" class="d-flex flex-wrap gap-2">
+          <span class="text-muted small">Betöltés...</span>
+        </div>
 
         <div id="types-editor" class="hidden mt-3">
           <div id="types-list" class="mb-3"></div>
@@ -587,16 +589,13 @@
     requireAdmin(async (user, profile) => {
       adminUser    = user;
       adminProfile = profile;
-      try {
-        const photo = await getInstructorPhoto();
-        if (photo) {
-          document.getElementById('admin-photo-preview').src = photo;
-          adminProfile.photoURL = photo;
-        }
-      } catch {}
-      classTypes   = await getClassTypes();
-      renderTypesBadges();
-      populateTypeSelect();
+      // A nagy fotóra nem várunk: lassú hálózaton ne tartsa fel az óratípusokat és az órákat.
+      getInstructorPhoto().then((photo) => {
+        if (!photo) return;
+        document.getElementById('admin-photo-preview').src = photo;
+        adminProfile.photoURL = photo;
+      }).catch(() => {});
+      await loadClassTypes();
       loadAdminClasses();
     });
 
@@ -622,8 +621,14 @@
     participantsModal.addEventListener('click', (e) => { if (e.target === participantsModal) participantsModal.classList.add('hidden'); });
 
     function openModal(classData = null, prefill = null) {
+      // Betöltött típusok nélkül az óra típus nélkül (vagy rossz típussal) mentődne.
+      if (!classTypesLoaded) {
+        showToast('Az óratípusok még nem töltődtek be, ezért az óra űrlapja most nem nyitható meg. Ha az „Óra típusok” kártyán hibát látsz, töltsd ott újra.', 'error', 7000);
+        return;
+      }
       editingClass = classData;
       editClassId.value = '';
+      populateTypeSelect();
       classForm.reset();
       recurringCheck.checked = false;
       recurringOpts.classList.add('hidden');
@@ -632,7 +637,12 @@
         modalTitle.textContent = 'Óra szerkesztése';
         editClassId.value = classData.id;
         document.getElementById('class-title').value       = classData.title;
-        document.getElementById('class-type').value        = classData.type;
+        const typeSelect = document.getElementById('class-type');
+        typeSelect.value = classData.type;
+        // Időközben törölt típusú óra: a típusa megmarad, mentéskor nem íródik át üresre.
+        if (classData.type && typeSelect.value !== classData.type) {
+          typeSelect.add(new Option(classData.type + ' (törölt típus)', classData.type, false, true));
+        }
         document.getElementById('class-location').value    = classData.location || '';
         document.getElementById('class-date').value        = classData.date;
         document.getElementById('class-time').value        = classData.startTime;
@@ -1331,7 +1341,49 @@
     const typesList    = document.getElementById('types-list');
     const addTypeForm  = document.getElementById('add-type-form');
 
-    document.getElementById('toggle-types').addEventListener('click', () => {
+    // ── Sikertelen betöltés (AD6) ──────────────────────────
+    // Az óratípusok és az árlista mentése a teljes listát írja vissza. Amíg a
+    // lista nem jött meg a kiszolgálótól (még tölt, vagy gyenge térerő miatt nem
+    // sikerült), a szerkesztés zárva marad: különben a mentés az alaplistával
+    // vagy üres listával írná felül az éles adatot.
+    function loadFailedHtml(text, reloadId) {
+      return `<div class="w-100" role="alert">
+          <p class="small text-danger mb-2">${text}</p>
+          <button type="button" id="${reloadId}" class="btn btn-sage-outline btn-tap px-4">Újratöltés</button>
+        </div>`;
+    }
+
+    let classTypesLoaded = false;
+    const toggleTypesBtn = document.getElementById('toggle-types');
+    toggleTypesBtn.disabled = true;
+
+    async function loadClassTypes() {
+      classTypesLoaded = false;
+      toggleTypesBtn.disabled = true;
+      typesEditor.classList.add('hidden');
+      editingTypeIndex = -1;
+      typesBadges.innerHTML = '<span class="text-muted small">Betöltés...</span>';
+      try {
+        classTypes = await getClassTypes({ strict: true });
+      } catch (err) {
+        console.warn('Óratípusok betöltése:', err);
+        classTypes = [];
+        populateTypeSelect();
+        typesBadges.innerHTML = loadFailedHtml('Az óratípusokat nem sikerült betölteni, ezért a szerkesztést letiltottam: így a mentés nem írhatja felül a meglévő típusokat. Ellenőrizd az internetkapcsolatot, és töltsd újra.', 'reload-types');
+        document.getElementById('reload-types').addEventListener('click', async () => {
+          await loadClassTypes();
+          if (classTypesLoaded) loadAdminClasses(); // az órák sorai a típus színével és nevével
+        });
+        return;
+      }
+      classTypesLoaded = true;
+      toggleTypesBtn.disabled = false;
+      renderTypesBadges();
+      populateTypeSelect();
+    }
+
+    toggleTypesBtn.addEventListener('click', () => {
+      if (!classTypesLoaded) return;
       typesEditor.classList.toggle('hidden');
       editingTypeIndex = -1;
       renderTypesEditor();
@@ -1394,6 +1446,7 @@
 
       typesList.querySelectorAll('.remove-type-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
+          if (!classTypesLoaded) return;
           const idx = parseInt(btn.dataset.index);
           const removed = classTypes[idx];
           if (!await showConfirm(`Biztosan törölni szeretnéd a(z) „${removed.label}" típust?`)) return;
@@ -1423,6 +1476,7 @@
         });
         typeForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (!classTypesLoaded) return;
           const idx = parseInt(typeForm.dataset.index);
           const field = (name) => typeForm.elements.namedItem(name);
           const label = field('label').value.trim();
@@ -1465,6 +1519,7 @@
 
     addTypeForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!classTypesLoaded) return;
       const label   = document.getElementById('new-type-label').value.trim();
       const value   = slugify(label);
       const bgColor = document.getElementById('new-type-bg').value;
@@ -1566,13 +1621,31 @@
     const pricingEditor   = document.getElementById('pricing-editor');
     const pricingItemsList = document.getElementById('pricing-items-list');
 
+    let pricingLoaded = false;
+    const togglePricingBtn = document.getElementById('toggle-pricing');
+
     async function loadPricing() {
-      pricingItems = await getPricing();
+      pricingLoaded = false;
+      togglePricingBtn.disabled = true;
+      pricingEditor.classList.add('hidden');
+      editingPricingIndex = -1;
+      pricingPreview.innerHTML = '<span class="text-muted small">Betöltés...</span>';
+      try {
+        pricingItems = await getPricing({ strict: true });
+      } catch (err) {
+        console.warn('Árlista betöltése:', err);
+        pricingItems = [];
+        pricingPreview.innerHTML = loadFailedHtml('Az árlistát nem sikerült betölteni, ezért a szerkesztést letiltottam: így a mentés nem írhatja felül a meglévő árakat. Ellenőrizd az internetkapcsolatot, és töltsd újra.', 'reload-pricing');
+        document.getElementById('reload-pricing').addEventListener('click', loadPricing);
+        return;
+      }
+      pricingLoaded = true;
+      togglePricingBtn.disabled = false;
       renderPricingPreview();
     }
-    loadPricing();
 
-    document.getElementById('toggle-pricing').addEventListener('click', () => {
+    togglePricingBtn.addEventListener('click', () => {
+      if (!pricingLoaded) return;
       pricingEditor.classList.toggle('hidden');
       editingPricingIndex = -1;
       if (!pricingEditor.classList.contains('hidden')) renderPricingEditor();
@@ -1590,6 +1663,7 @@
 
     const PENCIL_ICON = '<svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/></svg>';
     let editingPricingIndex = -1;
+    loadPricing();
 
     function pricingEditFormHtml(item, i) {
       return `
@@ -1651,6 +1725,7 @@
 
       pricingItemsList.querySelectorAll('.pricing-del-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
+          if (!pricingLoaded) return;
           const idx = parseInt(btn.dataset.index);
           const removed = pricingItems[idx];
           if (!await showConfirm(`Biztosan törölni szeretnéd: „${removed.title}"?`)) return;
@@ -1665,6 +1740,7 @@
 
       pricingItemsList.querySelectorAll('.pricing-move-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
+          if (!pricingLoaded) return;
           const idx = parseInt(btn.dataset.index);
           const dir = parseInt(btn.dataset.dir);
           const target = idx + dir;
@@ -1693,6 +1769,7 @@
         });
         editForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (!pricingLoaded) return;
           const idx = parseInt(editForm.dataset.index);
           const field = (name) => editForm.elements.namedItem(name);
           const title = field('title').value.trim();
@@ -1727,6 +1804,7 @@
 
     document.getElementById('add-pricing-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!pricingLoaded) return;
       const title       = document.getElementById('pricing-new-title').value.trim();
       const price       = document.getElementById('pricing-new-price').value.trim();
       const unit        = document.getElementById('pricing-new-unit').value.trim();
@@ -1761,15 +1839,22 @@
     let igNewImageData = '';
 
     async function loadInstagramAdmin() {
+      const toggleBtn = document.getElementById('toggle-instagram');
+      igLoaded = false;
+      toggleBtn.disabled = true;
+      igEditor.classList.add('hidden');
+      editingIgIndex = -1;
+      igPreview.innerHTML = '<span class="text-muted small">Betöltés...</span>';
       try {
-        igTiles = await getInstagramTiles();
-        igLoaded = true;
+        igTiles = await getInstagramTiles({ strict: true });
       } catch (err) {
-        igLoaded = false;
-        igPreview.innerHTML = `<span class="text-danger small">Nem sikerült betölteni a csempéket: ${escapeHtml(err.message)}. Frissítsd az oldalt.</span>`;
-        document.getElementById('toggle-instagram').disabled = true;
+        console.warn('Instagram-csempék betöltése:', err);
+        igPreview.innerHTML = loadFailedHtml('Az Instagram-csempéket nem sikerült betölteni, ezért a szerkesztést letiltottam: így a mentés nem írhatja felül a meglévő csempéket. Ellenőrizd az internetkapcsolatot, és töltsd újra.', 'reload-instagram');
+        document.getElementById('reload-instagram').addEventListener('click', loadInstagramAdmin);
         return;
       }
+      igLoaded = true;
+      toggleBtn.disabled = false;
       renderIgPreview();
     }
     loadInstagramAdmin();
@@ -2184,7 +2269,7 @@
         renderPassesTable();
         showToast('Bérlet hozzáadva!', 'success');
       } catch (err) {
-        showToast('Hiba: ' + err.message, 'error');
+        showToast('Hiba: ' + err.message, 'error', 7000);
       } finally {
         submitBtn.disabled = false;
       }

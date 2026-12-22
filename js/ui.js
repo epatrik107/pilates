@@ -336,10 +336,75 @@ export function requireAuth(callback) {
   });
 }
 
+// Az admin oldal védelme. Kidobni csak akkor szabad, ha a profil megjött a
+// kiszolgálótól, és nem admin (vagy nincs profil). Ha a profil lassan jön vagy
+// nem tölthető be (gyenge térerő), nincs átirányítás: „Betöltés..." üzenet
+// látszik, és a betöltés magától, illetve gombnyomásra újraindul.
+const ADMIN_SLOW_NOTICE_MS = 6000;  // ennyi várakozás után jelenik meg az üzenet
+const ADMIN_RETRY_MS = 4000;        // hiba után ennyivel próbáljuk újra
+const ADMIN_WAIT_ID = 'admin-wait-notice';
+
+// retry: hiba utáni várakozásnál a gomb azonnal újrapróbál; betöltés közben nincs gomb.
+function showAdminWait(retry) {
+  let box = document.getElementById(ADMIN_WAIT_ID);
+  if (!box) {
+    box = document.createElement('div');
+    box.id = ADMIN_WAIT_ID;
+    box.className = 'alert alert-sage d-flex flex-wrap align-items-center justify-content-between gap-2';
+    box.setAttribute('role', 'status');
+    const text = document.createElement('p');
+    text.className = 'small mb-0';
+    text.textContent = 'Betöltés... Lassú a kapcsolat, a jogosultságodat még nem sikerült ellenőrizni. Az oldal magától is újrapróbálja.';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-sage-outline btn-tap px-4';
+    btn.textContent = 'Újrapróbálom';
+    box.append(text, btn);
+    (document.querySelector('main') || document.body).prepend(box);
+  }
+  const btn = box.querySelector('button');
+  btn.hidden = !retry;
+  btn.onclick = retry || null;
+}
+
+function hideAdminWait() {
+  document.getElementById(ADMIN_WAIT_ID)?.remove();
+}
+
 export function requireAdmin(callback) {
+  let gen = 0; // kijelentkezés vagy fiókváltás a profil betöltése alatt
   onAuthStateChanged(auth, async (user) => {
+    const my = ++gen;
     if (!user) { window.location.href = loginUrl(); return; }
-    const profile = await getUserProfile(user.uid);
+
+    let profile;
+    for (;;) {
+      const slow = setTimeout(() => { if (my === gen) showAdminWait(null); }, ADMIN_SLOW_NOTICE_MS);
+      try {
+        profile = await getUserProfile(user.uid, { strict: true });
+        clearTimeout(slow);
+        break;
+      } catch {
+        clearTimeout(slow);
+        if (my !== gen) return;
+        // Várakozás: letelik az idő, visszajön a hálózat, vagy az admin a gombra nyom.
+        await new Promise((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            window.removeEventListener('online', done);
+            resolve();
+          };
+          const timer = setTimeout(done, ADMIN_RETRY_MS);
+          window.addEventListener('online', done);
+          showAdminWait(done);
+        });
+        if (my !== gen) return;
+        showAdminWait(null);
+      }
+    }
+    if (my !== gen) return;
+    hideAdminWait();
+
     if (profile?.role !== 'admin') {
       window.location.href = 'index.html';
       showToast('Nincs jogosultságod az oldal megtekintéséhez!', 'error');

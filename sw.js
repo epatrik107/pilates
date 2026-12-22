@@ -1,4 +1,4 @@
-const CACHE_NAME = 'balance-v38';
+const CACHE_NAME = 'balance-v39';
 const STATIC_ASSETS = [
   'index.html',
   'about.html',
@@ -24,7 +24,6 @@ const STATIC_ASSETS = [
   'js/waitlist.js',
   'js/passes.js',
   'js/export.js',
-  'js/google-calendar.js',
   'js/theme.js',
   'js/site.js',
   'js/install-tip.js',

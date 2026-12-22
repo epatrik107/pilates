@@ -16,10 +16,18 @@ function passesRef(userId) {
 }
 
 // ── Aktív bérlet lekérése (max 1 lehet) ─────────────────────
-export async function getActivePass(userId) {
+// fromServer: ha a Firestore offline, a lekérdezés hiba helyett a helyi
+// gyorsítótárból válaszolhat (akár üresen). Mentés előtti ellenőrzéshez ez
+// nem elég, ott hibát kérünk.
+export async function getActivePass(userId, { fromServer = false } = {}) {
   if (!userId) return null;
   const q = query(passesRef(userId), where('status', '==', 'active'), limit(1));
   const snap = await getDocs(q);
+  if (fromServer && snap.metadata.fromCache) {
+    const err = new Error('A meglévő bérletet nem sikerült lekérni (nincs kapcsolat a kiszolgálóval), ezért nem adtam hozzá újat. Próbáld újra!');
+    err.code = 'unavailable';
+    throw err;
+  }
   if (snap.empty) return null;
   const d = snap.docs[0];
   return { id: d.id, ...d.data() };
@@ -50,7 +58,8 @@ export async function addPass(userId, totalSessions, note = '') {
   if (!Number.isInteger(total) || total < 1 || total > 1000) {
     throw new Error('Az alkalmak száma 1 és 1000 közötti egész szám legyen.');
   }
-  const existing = await getActivePass(userId);
+  // Kiszolgáló nélkül a meglévő aktív bérlet nem látszana, és kettő lenne aktív.
+  const existing = await getActivePass(userId, { fromServer: true });
   if (existing) {
     await updateDoc(doc(db, 'users', userId, 'passes', existing.id), {
       status: 'used',
