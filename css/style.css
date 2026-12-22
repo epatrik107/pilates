@@ -76,8 +76,8 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
   .navbar-collapse .theme-toggle { justify-content: flex-start; }
   /* A nyitott menü alja ne kerüljön a sütisáv mögé kis telefonon sem. */
   .navbar-collapse {
-    max-height: calc(100vh - 4rem - var(--cookie-banner-h, 0px));
-    max-height: calc(100dvh - 4rem - var(--cookie-banner-h, 0px));
+    max-height: calc(100vh - 4rem - var(--cookie-banner-h, 0px) - var(--install-tip-h, 0px));
+    max-height: calc(100dvh - 4rem - var(--cookie-banner-h, 0px) - var(--install-tip-h, 0px));
     overflow-y: auto;
   }
 }
@@ -346,7 +346,12 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
   from { opacity: 0; transform: translateY(16px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.animate-fade-in-up { animation: fadeInUp 0.4s ease-out forwards; }
+/* both: a késleltetés alatt is a kezdő (rejtett) állapot él, így a késleltetett
+   kártyák nem villannak fel a beúszás előtt (M8). */
+.animate-fade-in-up { animation: fadeInUp 0.4s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .animate-fade-in-up { animation: none; } }
+/* Horgonnyal érkezve (például class-types.html#maganora) a kártya azonnal látszik. */
+.animate-fade-in-up:target { animation-delay: 0s !important; }
 
 /* ── Modal backdrop fix ──────────────────────────────────── */
 .modal-backdrop-custom {
@@ -675,3 +680,47 @@ footer a { text-decoration: underline; text-underline-offset: 3px; }
 .ig-admin-thumb { width: 48px; height: 60px; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: var(--sage-100); }
 .ig-admin-thumb--sm { width: 40px; height: 50px; }
 @media (prefers-reduced-motion: reduce) { .ig-tile img, .ig-tile::after, .ig-tile .ig-hover { transition: none; } }
+
+/* ── Óratípusok és árlista (SEO2, SEO4, F5) ───────────────── */
+/* Legalább 44 px magas érintési cél, több soros felirattal is. */
+.btn-tap { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+/* A ragadós menü ne takarja el a kártya tetejét, ha horgonnyal érkezik a vendég. */
+.type-card[id] { scroll-margin-top: 5.5rem; }
+/* Az Inter betöltéséig egy hozzá méretezett Arial áll a helyén, így a hosszabb
+   bekezdések a betűcserekor nem tördelődnek újra (nem nő a CLS). */
+@font-face {
+  font-family: 'Inter Fallback'; src: local('Arial'), local('ArialMT');
+  ascent-override: 90.2%; descent-override: 22.48%; line-gap-override: 0%; size-adjust: 107.4%;
+}
+.type-text { font-family: 'Inter', 'Inter Fallback', system-ui, sans-serif; color: #595959; line-height: 1.7; margin-bottom: .75rem; }
+.type-text a, .price-desc a { color: var(--sage-700); text-decoration: underline; text-underline-offset: 3px; }
+.type-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+@media (max-width: 575.98px) { .type-actions { flex-direction: column; } }
+.price-desc { color: #595959; }
+[data-theme="dark"] .type-text,
+[data-theme="dark"] .price-desc { color: #b8aa9a; }
+
+/* ── „Tedd a kezdőképernyőre" tipp (F6, js/install-tip.js) ─── */
+/* Rögzített sáv az ablak alján: nem tolja el a tartalmat. A menü (1020)
+   fölött, a sütisáv (1040) és az ablakok alatt. Animáció nincs. */
+#install-tip {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 1030;
+  background: rgba(255,255,255,0.98); border-top: 1px solid var(--sage-200);
+  box-shadow: 0 -4px 16px rgba(63, 43, 23, .08);
+  padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom, 0px)) 1rem;
+}
+.install-tip-inner { max-width: 800px; margin: 0 auto; display: flex; align-items: center; gap: .5rem; }
+.install-tip-text { flex: 1 1 auto; min-width: 0; margin: 0; font-size: .875rem; line-height: 1.4; color: #2d3436; }
+.install-tip-text strong { color: var(--sage-800); }
+.install-tip-actions { flex: 0 0 auto; display: flex; align-items: center; gap: .25rem; }
+.install-tip-install { min-height: 44px; padding: .25rem .875rem; font-size: .9rem; white-space: nowrap; }
+.install-tip-close {
+  width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: .6rem; background: transparent; color: var(--sage-700);
+}
+.install-tip-close:hover { background: var(--sage-50); }
+.install-tip-close:focus-visible { outline: 3px solid var(--sage-500); outline-offset: 1px; }
+body.has-install-tip { padding-bottom: var(--install-tip-h, 0px); }
+[data-theme="dark"] #install-tip { background: rgba(18, 16, 16, 0.98); border-top-color: #3d3020; }
+[data-theme="dark"] .install-tip-text { color: #e0d8d0; }
+[data-theme="dark"] .install-tip-close:hover { background: #2a2018; }

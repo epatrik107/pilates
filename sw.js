@@ -27,6 +27,7 @@ const STATIC_ASSETS = [
   'js/google-calendar.js',
   'js/theme.js',
   'js/site.js',
+  'js/install-tip.js',
   'img/logo.svg',
   'img/szonja.png',
   'manifest.json'

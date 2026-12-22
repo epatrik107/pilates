@@ -82,12 +82,81 @@
   <main class="container py-4 py-md-5">
     <div class="row justify-content-center">
       <div class="col-12 col-lg-10">
+        <!-- STATIKUS ÁRLISTA: a keresőknek, és hogy hiba vagy offline esetén is legyen ár.
+             Árváltozáskor ITT IS írd át (az admin Árlista része csak az élő adatot frissíti),
+             a tételek sorrendje, címe és leírása egyezzen az élő adattal. Betöltéskor az élő adat felülírja. -->
         <div id="pricing-container">
-          <div class="d-flex justify-content-center py-5">
-            <div class="spinner-border spinner-sage" role="status" style="width:2.5rem;height:2.5rem;border-width:3px">
-              <span class="visually-hidden">Betöltés...</span>
+          <div class="row g-4">
+            <div class="col-12 col-sm-6 col-lg-4">
+              <div class="card border shadow-sm h-100 overflow-hidden price-card">
+                <div class="card-body p-4 d-flex flex-column">
+                  <h2 class="h5 fw-semibold mb-2" style="color:var(--sage-800)">1 alkalom (Talaj Pilates)</h2>
+                  <div class="flex-grow-1"></div>
+                  <div class="d-flex align-items-baseline gap-1 mt-auto">
+                    <span class="h3 fw-bold mb-0" style="color:var(--sage-700)">4000 Ft</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4">
+              <div class="card border shadow-sm h-100 overflow-hidden price-card">
+                <div class="card-body p-4 d-flex flex-column">
+                  <h2 class="h5 fw-semibold mb-2" style="color:var(--sage-800)">1 alkalom (HOT Pilates)</h2>
+                  <p class="price-desc small flex-grow-1 mb-3">50 perces órák</p>
+                  <div class="d-flex align-items-baseline gap-1 mt-auto">
+                    <span class="h3 fw-bold mb-0" style="color:var(--sage-700)">6000 Ft</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4">
+              <div class="card border shadow-sm h-100 overflow-hidden price-card">
+                <div class="card-body p-4 d-flex flex-column">
+                  <h2 class="h5 fw-semibold mb-2" style="color:var(--sage-800)">1 alkalom (Stretching)</h2>
+                  <div class="flex-grow-1"></div>
+                  <div class="d-flex align-items-baseline gap-1 mt-auto">
+                    <span class="h3 fw-bold mb-0" style="color:var(--sage-700)">3000 Ft</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4">
+              <div class="card border shadow-sm h-100 overflow-hidden price-card">
+                <div class="card-body p-4 d-flex flex-column">
+                  <h2 class="h5 fw-semibold mb-2" style="color:var(--sage-800)">5 alkalmas bérlet (Talaj Pilates)</h2>
+                  <p class="price-desc small flex-grow-1 mb-3">5 alkalmas bérlet 2 hónapig érvényes</p>
+                  <div class="d-flex align-items-baseline gap-1 mt-auto">
+                    <span class="h3 fw-bold mb-0" style="color:var(--sage-700)">19000 Ft</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4">
+              <div class="card border shadow-sm h-100 overflow-hidden price-card">
+                <div class="card-body p-4 d-flex flex-column">
+                  <h2 class="h5 fw-semibold mb-2" style="color:var(--sage-800)">5 alkalmas bérlet (HOT Pilates)</h2>
+                  <p class="price-desc small flex-grow-1 mb-3">5 alkalmas bérlet 2 hónapig érvényes</p>
+                  <div class="d-flex align-items-baseline gap-1 mt-auto">
+                    <span class="h3 fw-bold mb-0" style="color:var(--sage-700)">28000 Ft</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4">
+              <div class="card border shadow-sm h-100 overflow-hidden price-card">
+                <div class="card-body p-4 d-flex flex-column">
+                  <h2 class="h5 fw-semibold mb-2" style="color:var(--sage-800)">Magánóra</h2>
+                  <p class="price-desc small flex-grow-1 mb-3">Egyéni időpont egyeztetés üzenetben/személyesen</p>
+                  <div class="d-flex align-items-baseline gap-1 mt-auto">
+                    <span class="h3 fw-bold mb-0" style="color:var(--sage-700)">9500 Ft</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
+        </div>
+        <div class="text-center mt-4 mt-md-5">
+          <a href="index.html" class="btn btn-sage-outline btn-tap px-4">Nézd meg az órarendet</a>
         </div>
       </div>
     </div>
@@ -111,11 +180,42 @@
 
     const container = document.getElementById('pricing-container');
 
-    try {
-      const items = await getPricing();
+    // Ugyanaz a jelölés, mint a statikus másolaté a HTML-ben: ha az élő adat
+    // egyezik vele, nem cseréljük a tartalmat, így nem látszik változás.
+    function priceCard(item) {
+      const desc = item.description
+        ? `<p class="price-desc small flex-grow-1 mb-3">${escapeHtml(item.description)}</p>`
+        : '<div class="flex-grow-1"></div>';
+      const unit = item.unit ? `<span class="price-desc small">/ ${escapeHtml(item.unit)}</span>` : '';
+      const bar = item.highlighted ? '<div style="height:4px;background:var(--sage-500)"></div>' : '';
+      return `
+            <div class="col-12 col-sm-6 col-lg-4">
+              <div class="card border shadow-sm h-100 overflow-hidden price-card">
+                <div class="card-body p-4 d-flex flex-column">
+                  <h2 class="h5 fw-semibold mb-2" style="color:var(--sage-800)">${escapeHtml(item.title)}</h2>
+                  ${desc}
+                  <div class="d-flex align-items-baseline gap-1 mt-auto">
+                    <span class="h3 fw-bold mb-0" style="color:var(--sage-700)">${escapeHtml(item.price)}</span>
+                    ${unit}
+                  </div>
+                </div>
+                ${bar}
+              </div>
+            </div>`;
+    }
 
-      if (!items.length) {
-        container.innerHTML = `
+    const squash = (html) => html.replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
+    const hasStatic = () => !!container.querySelector('.price-card');
+
+    function showLive(items) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = `<div class="row g-4">${items.map(priceCard).join('')}</div>`;
+      if (squash(tpl.innerHTML) === squash(container.innerHTML)) return;
+      container.replaceChildren(tpl.content);
+    }
+
+    function showEmpty() {
+      container.innerHTML = `
           <div class="text-center text-muted py-5">
             <svg class="mb-3 opacity-50" width="48" height="48" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
               <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" />
@@ -123,31 +223,20 @@
             <p class="fw-medium mb-1">Az árlista hamarosan elérhető!</p>
             <p class="small">Kérjük, nézz vissza később.</p>
           </div>`;
-      } else {
-        let html = '<div class="row g-4">';
-        for (const item of items) {
-          html += `
-            <div class="col-12 col-sm-6 col-lg-4">
-              <div class="card border shadow-sm h-100 overflow-hidden">
-                <div class="card-body p-4 d-flex flex-column">
-                  <h3 class="h5 fw-semibold mb-2" style="color:var(--sage-800)">${escapeHtml(item.title)}</h3>
-                  ${item.description ? `<p class="text-muted small flex-grow-1 mb-3">${escapeHtml(item.description)}</p>` : '<div class="flex-grow-1"></div>'}
-                  <div class="d-flex align-items-baseline gap-1 mt-auto">
-                    <span class="h3 fw-bold mb-0" style="color:var(--sage-700)">${escapeHtml(item.price)}</span>
-                    ${item.unit ? `<span class="text-muted small">/ ${escapeHtml(item.unit)}</span>` : ''}
-                  </div>
-                </div>
-                ${item.highlighted ? '<div style="height:4px;background:var(--sage-500)"></div>' : ''}
-              </div>
-            </div>`;
-        }
-        html += '</div>';
-        container.innerHTML = html;
-      }
+    }
 
+    // A getPricing hibánál (offline, elérhetetlen kiszolgáló) is üres listát ad.
+    // Üres vagy hibás válasznál a statikus árlista marad kint; az üzenet csak
+    // akkor jelenik meg, ha a HTML-ben nincs statikus ár.
+    try {
+      const items = await getPricing();
+      if (items.length) showLive(items);
+      else if (!hasStatic()) showEmpty();
     } catch (err) {
       console.error('Árlista betöltése sikertelen:', err);
-      container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)"><p class="fw-medium mb-1">Az árlistát most nem sikerült betölteni.</p><p class="small mb-0">Frissítsd az oldalt, vagy kérdezz bátran telefonon: <a href="tel:+36206658466" style="color:inherit">+36 20 665 8466</a></p></div>`;
+      if (!hasStatic()) {
+        container.innerHTML = `<div class="text-center py-5" style="color:var(--sage-700)"><p class="fw-medium mb-1">Az árlistát most nem sikerült betölteni.</p><p class="small mb-0">Frissítsd az oldalt, vagy kérdezz bátran telefonon: <a href="tel:+36206658466" style="color:inherit">+36 20 665 8466</a></p></div>`;
+      }
     }
   </script>
   <script>

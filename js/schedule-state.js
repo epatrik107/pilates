@@ -274,8 +274,8 @@ export function filterClasses(list, { type = 'all', instructor = 'all', days = n
   });
 }
 
-// Az óratípus leírásának címe a részletekben. A class-types.html kártyáin
-// ezeket az id-ket az SEO4 hozza létre; addig a horgony nélkül is jó helyre visz.
+// Az óratípus leírásának címe a részletekben. Az id-k (talaj, kezdo, booty-abs,
+// stretching, maganora) a class-types.html kártyáin már léteznek (SEO4).
 const TYPE_PAGES = new Map(Object.entries({
   'talaj-pilates': 'class-types.html#talaj',
   'kezdo-talaj-pilates': 'class-types.html#kezdo',
