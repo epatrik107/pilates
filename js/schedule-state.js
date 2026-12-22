@@ -6,6 +6,8 @@
 //    várólista, felhasználói azonosító soha.
 // 2. rowAction: egy órasor gombjának állapota. Régi (pillanatképből vett)
 //    adatból soha nem ad kattintható foglalás- vagy lemondásgombot.
+// 3. seatInfo, resolveTypeParam, filterClasses: a sor helyjelzése, a
+//    ?tipus= paraméter feloldása és a szűrés.
 
 export const SNAPSHOT_KEY = 'bs-schedule-v1';
 export const SNAPSHOT_VERSION = 1;
@@ -148,7 +150,8 @@ const PENDING_LABELS = {
 
 export function rowAction(cls, ctx = {}) {
   const now = ctx.now ?? Date.now();
-  const isFull = Number(cls.currentBookings) >= Number(cls.maxCapacity);
+  // Ugyanaz a betelt-fogalom, mint a helyszám kijelzésénél (seatInfo).
+  const isFull = seatInfo(cls).isFull;
   const { phase, authKnown, signedIn, userStatus, booking, waitlistEntry, pendingKind } = ctx;
 
   // 1. Még nincs élő adat, vagy nem tudjuk, ki van bejelentkezve
@@ -171,8 +174,13 @@ export function rowAction(cls, ctx = {}) {
   if (!(start > now)) return { kind: 'started', label: 'Elkezdődött', disabled: true };
   // 4. Folyamatban lévő művelet
   if (pendingKind) return { kind: 'pending', label: PENDING_LABELS[pendingKind] || 'Folyamatban...', disabled: true };
-  // 5. Kijelentkezve
-  if (!signedIn) return { kind: 'login', label: 'Bejelentkezés', disabled: false, href: 'login.html' };
+  // 5. Kijelentkezve: a belépésre visz (az index a sor azonosítójával
+  //    egészíti ki, hogy belépés után ugyanide jöjjön vissza). Nincs action.
+  if (!signedIn) {
+    return isFull
+      ? { kind: 'login', variant: 'waitlist', label: 'Várólista', disabled: false, href: 'login.html', title: 'Lépj be, és feliratkozhatsz a várólistára' }
+      : { kind: 'login', variant: 'book', label: 'Foglalás', disabled: false, href: 'login.html', title: 'A foglaláshoz lépj be' };
+  }
   // 6-8. Van foglalása
   if (booking) {
     const hoursUntil = (start - now) / 3600000;
@@ -197,4 +205,86 @@ export function rowAction(cls, ctx = {}) {
   }
   // 11. Van szabad hely
   return { kind: 'book', action: 'book', label: 'Foglalás', disabled: false };
+}
+
+// ── Szabad helyek ───────────────────────────────────────────
+// { free, isFull, level: 'ok' | 'few' | 'full' | 'unknown', label }
+// A szín a level-ből jön (seat-ok, seat-few, seat-full osztály).
+const finiteNum = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) ? Number(v) : NaN;
+
+export function seatInfo(cls) {
+  const max = finiteNum(cls?.maxCapacity);
+  const cur = finiteNum(cls?.currentBookings);
+  if (!Number.isFinite(max) || !Number.isFinite(cur)) return { free: null, isFull: false, level: 'unknown', label: '' };
+  const free = Math.max(0, max - cur);
+  if (free <= 0) return { free: 0, isFull: true, level: 'full', label: 'Betelt' };
+  return { free, isFull: false, level: free <= 2 ? 'few' : 'ok', label: `${free} szabad hely` };
+}
+
+// ── ?tipus= paraméter ───────────────────────────────────────
+// Kisbetű, ékezet nélkül, a nem betű-szám jelek helyett kötőjel, legfeljebb 40 jel.
+export function normalizeTypeKey(s) {
+  if (typeof s !== 'string') return '';
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+}
+
+// Rövid nevek: a célnak léteznie kell a típuslistában (az admin átírhatja).
+// Map, hogy a ?tipus=constructor vagy __proto__ ne az Object prototípusát adja.
+const TYPE_ALIASES = new Map(Object.entries({
+  hot: ['hot-pilates'],
+  talaj: ['talaj-pilates'],
+  kezdo: ['kezdo-talaj-pilates'],
+  booty: ['booty-abs'],
+  'booty-abs': ['booty-abs'],
+  stretching: ['stretching', 'streching'],
+  streching: ['streching', 'stretching'],
+  maganora: ['maganora']
+}));
+
+// A paraméterből a típus value-ja, vagy null. Sorrend: pontos value,
+// rövid név, egyértelmű előtag (value vagy címke eleje, legalább 3 jel).
+export function resolveTypeParam(param, classTypes) {
+  const key = normalizeTypeKey(param);
+  if (!key || !Array.isArray(classTypes) || !classTypes.length) return null;
+  const types = classTypes.filter(t => t && typeof t.value === 'string' && t.value);
+  const values = types.map(t => t.value);
+  const exact = values.find(v => v === key) ?? values.find(v => normalizeTypeKey(v) === key);
+  if (exact) return exact;
+  for (const v of TYPE_ALIASES.get(key) || []) if (values.includes(v)) return v;
+  if (key.length < 3) return null;
+  const hits = new Set(types
+    .filter(t => normalizeTypeKey(t.value).startsWith(key) || normalizeTypeKey(t.label).startsWith(key))
+    .map(t => t.value));
+  return hits.size === 1 ? [...hits][0] : null;
+}
+
+// ── Szűrés ──────────────────────────────────────────────────
+// opts: { type: 'all' | value, instructor: 'all' | név, days: Set(0-6) | null,
+//         onlyFree: bool, keepIds: Set(classId) | null }
+// onlyFree mellett a betelt óra kiesik, kivéve ha a keepIds-ben van (a vendég
+// foglalása vagy várólista-bejegyzése).
+export function filterClasses(list, { type = 'all', instructor = 'all', days = null, onlyFree = false, keepIds = null } = {}) {
+  return (Array.isArray(list) ? list : []).filter(c => {
+    if (type !== 'all' && c.type !== type) return false;
+    if (instructor !== 'all' && c.instructorName !== instructor) return false;
+    if (days && !days.has(getDayOfWeek(c.date))) return false;
+    if (onlyFree && seatInfo(c).isFull && !(keepIds && keepIds.has(c.id))) return false;
+    return true;
+  });
+}
+
+// Az óratípus leírásának címe a részletekben. A class-types.html kártyáin
+// ezeket az id-ket az SEO4 hozza létre; addig a horgony nélkül is jó helyre visz.
+const TYPE_PAGES = new Map(Object.entries({
+  'talaj-pilates': 'class-types.html#talaj',
+  'kezdo-talaj-pilates': 'class-types.html#kezdo',
+  'booty-abs': 'class-types.html#booty-abs',
+  streching: 'class-types.html#stretching',
+  stretching: 'class-types.html#stretching',
+  maganora: 'class-types.html#maganora',
+  'hot-pilates': 'hot-pilates.html'
+}));
+export function typePageHref(type) {
+  return (typeof type === 'string' && TYPE_PAGES.get(type)) || 'class-types.html';
 }

@@ -126,35 +126,52 @@
   </nav>
 
   <!-- ═══ SCHEDULE ═══ -->
-  <main class="container py-4">
-    <h1 class="font-display text-center fw-bold mb-4" style="color:var(--sage-800)">ÓRAREND</h1>
+  <main class="container schedule-main">
+    <!-- Bemutatkozás (M10, SEO3): statikus, a keresőknek és az új látogatónak -->
+    <header class="schedule-intro text-center">
+      <h1 class="schedule-h1 font-display fw-bold"><span class="h1-part">Pilates Esztergomban:</span> <span class="h1-part">órarend és foglalás</span></h1>
+      <p class="schedule-intro-lead">Kis csoportos órák a Batthyány Lajos u. 11. alatt.</p>
+      <p class="schedule-intro-links">
+        <a href="faq.html#elso-alkalom" class="btn btn-sage-outline intro-link">Először jössz?</a>
+        <a href="prices.html" class="btn btn-sage-outline intro-link">Árak</a>
+      </p>
+    </header>
 
-    <!-- Filters -->
-    <div class="card border mb-4">
+    <!-- Szűrők (M2): mobilon összecsukva, a „Csak szabad helyek" mindig látszik -->
+    <div class="schedule-toolbar">
+      <button type="button" id="filters-toggle" class="btn btn-sage-outline filter-chip d-md-none" aria-expanded="false" aria-controls="schedule-filters">Szűrők<span id="filters-count"></span></button>
+      <input type="checkbox" class="btn-check" id="filter-free" autocomplete="off">
+      <label class="btn btn-sage-outline filter-chip" for="filter-free">Csak szabad helyek</label>
+    </div>
+    <div id="schedule-filters" class="card border schedule-filters">
       <div class="card-body">
         <div class="row g-2 mb-2">
-          <div class="col-sm-6">
-            <label for="filter-instructor" class="visually-hidden">Oktató</label>
+          <div class="col-sm" id="filter-instructor-col" hidden>
+            <label for="filter-instructor" class="form-label small mb-1">Oktató</label>
             <select id="filter-instructor" class="form-select">
-              <option value="all">Oktatók kiválasztása</option>
+              <option value="all">Minden oktató</option>
             </select>
           </div>
-          <div class="col-sm-6">
-            <label for="filter-type" class="visually-hidden">Foglalkozás</label>
+          <div class="col-sm">
+            <label for="filter-type" class="form-label small mb-1">Óratípus</label>
             <select id="filter-type" class="form-select">
-              <option value="all">Foglalkozások kiválasztása</option>
+              <option value="all">Minden óratípus</option>
             </select>
           </div>
         </div>
-        <div class="d-flex flex-wrap gap-3 justify-content-center small">
-          <div class="form-check"><input class="form-check-input day-filter" type="checkbox" value="1" checked id="d1"><label class="form-check-label" for="d1">Hétfő</label></div>
-          <div class="form-check"><input class="form-check-input day-filter" type="checkbox" value="2" checked id="d2"><label class="form-check-label" for="d2">Kedd</label></div>
-          <div class="form-check"><input class="form-check-input day-filter" type="checkbox" value="3" checked id="d3"><label class="form-check-label" for="d3">Szerda</label></div>
-          <div class="form-check"><input class="form-check-input day-filter" type="checkbox" value="4" checked id="d4"><label class="form-check-label" for="d4">Csütörtök</label></div>
-          <div class="form-check"><input class="form-check-input day-filter" type="checkbox" value="5" checked id="d5"><label class="form-check-label" for="d5">Péntek</label></div>
-          <div class="form-check"><input class="form-check-input day-filter" type="checkbox" value="6" checked id="d6"><label class="form-check-label" for="d6">Szombat</label></div>
-          <div class="form-check"><input class="form-check-input day-filter" type="checkbox" value="0" checked id="d0"><label class="form-check-label" for="d0">Vasárnap</label></div>
-        </div>
+        <fieldset>
+          <legend class="form-label small mb-1">Napok</legend>
+          <div class="day-chips">
+            <input type="checkbox" class="btn-check day-filter" value="1" id="d1" checked autocomplete="off"><label class="btn day-chip" for="d1"><span class="day-short" aria-hidden="true">H</span><span class="day-long" aria-hidden="true">Hétfő</span><span class="visually-hidden">Hétfő</span></label>
+            <input type="checkbox" class="btn-check day-filter" value="2" id="d2" checked autocomplete="off"><label class="btn day-chip" for="d2"><span class="day-short" aria-hidden="true">K</span><span class="day-long" aria-hidden="true">Kedd</span><span class="visually-hidden">Kedd</span></label>
+            <input type="checkbox" class="btn-check day-filter" value="3" id="d3" checked autocomplete="off"><label class="btn day-chip" for="d3"><span class="day-short" aria-hidden="true">Sze</span><span class="day-long" aria-hidden="true">Szerda</span><span class="visually-hidden">Szerda</span></label>
+            <input type="checkbox" class="btn-check day-filter" value="4" id="d4" checked autocomplete="off"><label class="btn day-chip" for="d4"><span class="day-short" aria-hidden="true">Cs</span><span class="day-long" aria-hidden="true">Csütörtök</span><span class="visually-hidden">Csütörtök</span></label>
+            <input type="checkbox" class="btn-check day-filter" value="5" id="d5" checked autocomplete="off"><label class="btn day-chip" for="d5"><span class="day-short" aria-hidden="true">P</span><span class="day-long" aria-hidden="true">Péntek</span><span class="visually-hidden">Péntek</span></label>
+            <input type="checkbox" class="btn-check day-filter" value="6" id="d6" checked autocomplete="off"><label class="btn day-chip" for="d6"><span class="day-short" aria-hidden="true">Szo</span><span class="day-long" aria-hidden="true">Szombat</span><span class="visually-hidden">Szombat</span></label>
+            <input type="checkbox" class="btn-check day-filter" value="0" id="d0" checked autocomplete="off"><label class="btn day-chip" for="d0"><span class="day-short" aria-hidden="true">V</span><span class="day-long" aria-hidden="true">Vasárnap</span><span class="visually-hidden">Vasárnap</span></label>
+          </div>
+        </fieldset>
+        <button type="button" class="btn btn-link schedule-filters-reset" data-schedule-reset>Szűrők törlése</button>
       </div>
     </div>
 
@@ -163,47 +180,69 @@
       <div class="col-1"></div>
       <div class="col-2">Oktató</div>
       <div class="col-3">Időpont</div>
-      <div class="col-4">Foglalkozás</div>
-      <div class="col-2"></div>
+      <div class="col">Foglalkozás</div>
+      <div class="col-auto schedule-col-action"></div>
     </div>
 
     <p id="schedule-status" class="visually-hidden" role="status" aria-live="polite">Órarend betöltése...</p>
-    <!-- Csontváz: fix magasságú helyőrző, amíg az órarend meg nem jön (a JS lecseréli) -->
+    <!-- Csontváz: a valódi sorokkal egyező magasságú helyőrző, amíg az órarend meg nem jön (a JS lecseréli) -->
     <div id="classes-container" tabindex="-1" aria-busy="true">
       <div class="schedule-skeleton" aria-hidden="true">
-        <div class="schedule-date-header schedule-skeleton-header mt-3">&nbsp;</div>
+        <div class="schedule-prelude"><div class="schedule-instructor d-md-none"><span class="sk-block sk-avatar"></span><span class="sk-block sk-line sk-band-line"></span></div></div>
+        <div class="schedule-date-header schedule-skeleton-header is-first">&nbsp;</div>
         <div class="bg-white border border-top-0 rounded-bottom mb-2">
-        <div class="schedule-row schedule-skeleton-row px-3">
-          <span class="sk-block sk-avatar"></span>
-          <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
-          <span class="sk-block sk-btn"></span>
-        </div>
-        <div class="schedule-row schedule-skeleton-row px-3">
-          <span class="sk-block sk-avatar"></span>
-          <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
-          <span class="sk-block sk-btn"></span>
-        </div>
-        <div class="schedule-row schedule-skeleton-row px-3">
-          <span class="sk-block sk-avatar"></span>
-          <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
-          <span class="sk-block sk-btn"></span>
-        </div>
-        <div class="schedule-row schedule-skeleton-row px-3">
-          <span class="sk-block sk-avatar"></span>
-          <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
-          <span class="sk-block sk-btn"></span>
-        </div>
+          <div class="schedule-row schedule-skeleton-row px-3">
+            <span class="sk-block sk-avatar d-none d-md-block"></span>
+            <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
+            <span class="sk-block sk-btn"></span>
+          </div>
+          <div class="schedule-row schedule-skeleton-row px-3">
+            <span class="sk-block sk-avatar d-none d-md-block"></span>
+            <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
+            <span class="sk-block sk-btn"></span>
+          </div>
+          <div class="schedule-row schedule-skeleton-row px-3">
+            <span class="sk-block sk-avatar d-none d-md-block"></span>
+            <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
+            <span class="sk-block sk-btn"></span>
+          </div>
+          <div class="schedule-row schedule-skeleton-row px-3">
+            <span class="sk-block sk-avatar d-none d-md-block"></span>
+            <span class="sk-lines"><span class="sk-block sk-line"></span><span class="sk-block sk-line sk-line-short"></span></span>
+            <span class="sk-block sk-btn"></span>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Rövid bemutatkozás a keresőknek, az órarend alatt -->
-    <section class="text-center text-muted small mt-5 mx-auto" style="max-width:44rem">
-      <h2 class="h6 fw-semibold mb-2" style="color:var(--sage-700)">Pilates Esztergomban</h2>
+    <!-- Rövid bemutatkozás a keresőknek, az órarend alatt (SEO3) -->
+    <section class="home-about mx-auto">
+      <h2 class="home-about-title">Pilates kis csoportban, Esztergom belvárosában</h2>
+      <p>
+        A Balance Studióban talaj pilates, kezdő talaj pilates, Hot Pilates, Booty &amp; Abs és stretching órák közül választhatsz.
+        Az órákon legfeljebb 8-an vagytok, így az oktató mindenkire tud figyelni.
+      </p>
+      <p>
+        Kezdőket és haladókat is szeretettel várunk. Ha még nem jártál pilatesen, sérülés után térsz vissza, vagy bizonytalan vagy a mozgásban,
+        a Kezdő talaj pilates órát ajánljuk. Hogy mit hozz és mikor érkezz, <a href="faq.html#elso-alkalom">az első alkalom tudnivalóinál</a> olvashatod.
+      </p>
+      <p>
+        A <a href="hot-pilates.html">Hot Pilates</a> talajon végzett pilates, ahol infrapanelek melegítik a termet és a testet.
+        Dinamikusabb és izzasztóbb, mint a klasszikus talaj pilates, és óra után le tudsz zuhanyozni.
+      </p>
+      <p>
+        Magánórára is van lehetőség, az árát az <a href="prices.html">Árlista</a> oldalon találod.
+        <!-- HELYŐRZŐ: magánóra kérése -->
+      </p>
+      <p>
+        Helyet itt, az órarendben foglalhatsz, ehhez regisztrálnod kell. Ha egy óra betelt, feliratkozhatsz a várólistára,
+        és e-mailt küldünk, ha felszabadul egy hely. Lemondani díjmentesen legkésőbb 48 órával az óra kezdete előtt tudsz.
+      </p>
       <p class="mb-0">
-        A Balance Studióban talaj pilates, kezdő talaj pilates, <a href="hot-pilates.html" style="color:var(--sage-700)">Hot Pilates</a>, Booty &amp; Abs és stretching órák várnak
-        kis csoportban, Esztergom belvárosában. Kezdőket és haladókat is szeretettel várunk.
-        Először jössz? <a href="faq.html#elso-alkalom" style="color:var(--sage-700)">Itt minden tudnivalót megtalálsz.</a>
+        A stúdiót a Batthyány Lajos u. 11. alatt találod (<a href="https://www.google.com/maps?cid=14158521812655912157" target="_blank" rel="noopener">térkép</a>).
+        <!-- HELYŐRZŐ: parkolás -->
+        <!-- HELYŐRZŐ: megközelítés -->
+        Kérdésed van? Hívj: <a href="tel:+36206658466" class="text-nowrap">+36 20 665 8466</a>.
       </p>
     </section>
   </main>
@@ -227,7 +266,8 @@
     import { escapeHtml, formatDate } from './js/format.js';
     import {
       readScheduleSnapshot, writeScheduleSnapshot, isUpcoming,
-      getEndTime, getDayOfWeek, rowAction, mergeFreshClasses
+      getEndTime, rowAction, mergeFreshClasses,
+      seatInfo, resolveTypeParam, normalizeTypeKey, filterClasses, typePageHref
     } from './js/schedule-state.js';
 
     const container        = document.getElementById('classes-container');
@@ -235,6 +275,11 @@
     const filterType       = document.getElementById('filter-type');
     const filterInstructor = document.getElementById('filter-instructor');
     const dayCheckboxes    = document.querySelectorAll('.day-filter');
+    const filterFree       = document.getElementById('filter-free');
+    const filtersToggle    = document.getElementById('filters-toggle');
+    const filtersPanel     = document.getElementById('schedule-filters');
+    const filtersCount     = document.getElementById('filters-count');
+    const instructorCol    = document.getElementById('filter-instructor-col');
     const SKELETON_HTML    = container.innerHTML;
     const FALLBACK_AVATAR  = 'img/szonja.png';
     const PHONE_HTML = '<a href="tel:+36206658466" class="text-nowrap" style="color:inherit">+36 20 665 8466</a>';
@@ -258,7 +303,8 @@
       pending: new Map(),  // classId -> 'book' | 'cancel' | 'wl-join' | 'wl-leave'
       liveGen: 0, authGen: 0, userGen: 0, watchGen: 0,
       unwatch: null,
-      promoShownFor: new Set()
+      promoShownFor: new Set(),
+      openDetails: new Set() // classId: a lenyitott részletek (túlélik az újrarajzolást)
     };
     let livePromise = null;
     let userPromise = null, userPromiseKey = '';
@@ -296,16 +342,38 @@
     const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* tiltott tároló */ } };
     const safeRemove = (k) => { try { localStorage.removeItem(k); } catch { /* tiltott tároló */ } };
 
+    // ── ?tipus= (F3) ────────────────────────────────────────
+    // Például index.html?tipus=hot: erre a látogatásra csak az adott típus
+    // látszik, minden nappal és oktatóval; a mentett szűrők nem töltődnek be
+    // és nem íródnak felül. Az első kézi szűrőváltás kiveszi a címből.
+    // Ismeretlen érték hatástalan (minden óra látszik).
+    const TYPE_PARAM = (() => { try { return new URLSearchParams(location.search).get('tipus'); } catch { return null; } })();
+    let typeParam = TYPE_PARAM ? { raw: TYPE_PARAM, value: null } : null;
+
+    function dropTypeParam() {
+      if (!typeParam) return;
+      typeParam = null;
+      try {
+        const u = new URL(location.href);
+        u.searchParams.delete('tipus');
+        history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      } catch { /* marad a cím */ }
+    }
+
     // ── Szűrők ──────────────────────────────────────────────
-    // A mentett szűrők: a napok azonnal, a két lenyíló akkor, amikor az opció megjelenik.
-    const savedFilters = {
+    // A mentett szűrők: a napok és a „Csak szabad helyek" azonnal, a két
+    // lenyíló akkor, amikor az opció megjelenik.
+    const savedFilters = typeParam ? { type: null, instructor: null } : {
       type: safeGet('schedule-filter-type'),
       instructor: safeGet('schedule-filter-instructor')
     };
-    try {
-      const d = JSON.parse(safeGet('schedule-filter-days'));
-      if (Array.isArray(d)) dayCheckboxes.forEach(cb => { cb.checked = d.includes(Number(cb.value)); });
-    } catch { /* hibás mentés: marad az alapérték */ }
+    if (!typeParam) {
+      try {
+        const d = JSON.parse(safeGet('schedule-filter-days'));
+        if (Array.isArray(d)) dayCheckboxes.forEach(cb => { cb.checked = d.includes(Number(cb.value)); });
+      } catch { /* hibás mentés: marad az alapérték */ }
+      filterFree.checked = safeGet('schedule-filter-free') === '1';
+    }
 
     function setOptions(select, placeholder, items, savedKey) {
       const current = select.value;
@@ -317,33 +385,123 @@
       else select.value = has(current) ? current : 'all';
     }
 
+    const upcomingInstructors = (now = Date.now()) =>
+      [...new Set(state.classes.filter(c => isUpcoming(c, now)).map(c => c.instructorName).filter(Boolean))];
+
     function populateFilters() {
-      setOptions(filterType, 'Foglalkozások kiválasztása',
+      setOptions(filterType, 'Minden óratípus',
         state.classTypes.map(t => [t.value, t.label]), 'type');
-      const instructors = [...new Set(state.classes.map(c => c.instructorName).filter(Boolean))];
-      setOptions(filterInstructor, 'Oktatók kiválasztása', instructors.map(n => [n, n]), 'instructor');
+      if (typeParam) {
+        // Egy rossz paraméter soha nem állíthatja meg az órarendet.
+        try {
+          typeParam.value = resolveTypeParam(typeParam.raw, state.classTypes);
+        } catch { typeParam.value = null; }
+        const has = typeParam.value && [...filterType.options].some(o => o.value === typeParam.value);
+        filterType.value = has ? typeParam.value : 'all';
+      }
+      const instructors = upcomingInstructors();
+      setOptions(filterInstructor, 'Minden oktató', instructors.map(n => [n, n]), 'instructor');
+      // Egy oktatónál a szűrő felesleges: rejtve, és nem szűr.
+      instructorCol.hidden = instructors.length <= 1;
+      if (instructorCol.hidden) filterInstructor.value = 'all';
     }
 
-    filterType.addEventListener('change', () => {
-      savedFilters.type = null;
-      safeSet('schedule-filter-type', filterType.value); render();
-    });
-    filterInstructor.addEventListener('change', () => {
-      savedFilters.instructor = null;
-      safeSet('schedule-filter-instructor', filterInstructor.value); render();
-    });
-    dayCheckboxes.forEach(cb => cb.addEventListener('change', () => {
+    // Az összes látható szűrő mentése (a ?tipus= utáni első kézi váltáskor:
+    // újratöltés után az látszik, amit a vendég utoljára látott).
+    function saveAllFilters() {
+      savedFilters.type = savedFilters.instructor = null;
+      safeSet('schedule-filter-type', filterType.value);
+      safeSet('schedule-filter-instructor', filterInstructor.value);
       safeSet('schedule-filter-days', JSON.stringify([...dayCheckboxes].filter(c => c.checked).map(c => Number(c.value))));
+      safeSet('schedule-filter-free', filterFree.checked ? '1' : '0');
+    }
+
+    // Kézi szűrőváltás: a ?tipus= kikerül a címből, utána a megszokott mentés
+    // (ha a ?tipus= volt érvényben, a teljes látható állapot).
+    function onFilterChange(save) {
+      const hadParam = !!typeParam;
+      dropTypeParam();
+      if (hadParam) saveAllFilters(); else save();
+      rerenderFromControl();
+    }
+
+    // K2: egy szűrő- vagy üresállapot-gomb után a lista újrarajzolódik; a
+    // dupla koppintás második fele így egy új sor gombjára eshetne. Rövid
+    // ideig ezért a sorok gombjai nem reagálnak.
+    const ACTION_GUARD_MS = 600;
+    let actionGuardUntil = 0;
+    function rerenderFromControl() {
+      actionGuardUntil = performance.now() + ACTION_GUARD_MS;
       render();
+    }
+    filterType.addEventListener('change', () => onFilterChange(() => {
+      savedFilters.type = null;
+      safeSet('schedule-filter-type', filterType.value);
+    }));
+    filterInstructor.addEventListener('change', () => onFilterChange(() => {
+      savedFilters.instructor = null;
+      safeSet('schedule-filter-instructor', filterInstructor.value);
+    }));
+    dayCheckboxes.forEach(cb => cb.addEventListener('change', () => onFilterChange(() => {
+      safeSet('schedule-filter-days', JSON.stringify([...dayCheckboxes].filter(c => c.checked).map(c => Number(c.value))));
+    })));
+    filterFree.addEventListener('change', () => onFilterChange(() => {
+      safeSet('schedule-filter-free', filterFree.checked ? '1' : '0');
     }));
 
+    // Mobilon a szűrők összecsukva (CSS), a gomb nyitja. Nem mentjük.
+    filtersToggle.addEventListener('click', () => {
+      const open = !filtersPanel.classList.contains('is-open');
+      filtersPanel.classList.toggle('is-open', open);
+      filtersToggle.setAttribute('aria-expanded', String(open));
+    });
+    // A lenyitott panel „Szűrők törlése" gombja (a konténeren kívül van).
+    filtersPanel.addEventListener('click', (e) => {
+      if (e.target.closest('[data-schedule-reset]')) resetFilters();
+    });
+
+    // A panelben beállított, nem alapértékű szűrők száma: „Szűrők (N)".
+    function updateFiltersCount() {
+      let n = 0;
+      if (filterType.value !== 'all') n++;
+      if (!instructorCol.hidden && filterInstructor.value !== 'all') n++;
+      if ([...dayCheckboxes].some(cb => !cb.checked)) n++;
+      filtersCount.textContent = n ? `\u00a0(${n})` : ''; // nem törő szóköz: a flex gomb levágná a sima szóközt
+    }
+
+    // „Szűrők törlése": minden szűrő alapállapotba, a mentés is törlődik.
     function resetFilters() {
+      dropTypeParam();
       filterType.value = 'all';
       filterInstructor.value = 'all';
       dayCheckboxes.forEach(cb => { cb.checked = true; });
+      filterFree.checked = false;
       savedFilters.type = savedFilters.instructor = null;
-      ['schedule-filter-type', 'schedule-filter-instructor', 'schedule-filter-days'].forEach(safeRemove);
-      render();
+      ['schedule-filter-type', 'schedule-filter-instructor', 'schedule-filter-days', 'schedule-filter-free'].forEach(safeRemove);
+      rerenderFromControl();
+    }
+
+    // „Minden óra mutatása" (a ?tipus= üres állapotában): csak a paraméter
+    // kerül ki, utána a mentett szűrők (vagy a mentetlen alapállapot)
+    // látszanak. Tárolt kulcsot nem töröl és nem ír.
+    function showAllClasses() {
+      dropTypeParam();
+      const has = (sel, v) => v && [...sel.options].some(o => o.value === v);
+      const t = safeGet('schedule-filter-type');
+      filterType.value = has(filterType, t) ? t : 'all';
+      const i = safeGet('schedule-filter-instructor');
+      filterInstructor.value = !instructorCol.hidden && has(filterInstructor, i) ? i : 'all';
+      let days = null;
+      try { const d = JSON.parse(safeGet('schedule-filter-days')); if (Array.isArray(d)) days = d; } catch { /* alapérték */ }
+      dayCheckboxes.forEach(cb => { cb.checked = days ? days.includes(Number(cb.value)) : true; });
+      filterFree.checked = safeGet('schedule-filter-free') === '1';
+      savedFilters.type = savedFilters.instructor = null;
+      rerenderFromControl();
+    }
+
+    function showFullClasses() {
+      filterFree.checked = false;
+      onFilterChange(() => safeSet('schedule-filter-free', '0'));
     }
 
     // ── Stúdiófotó (K3, A3) ──────────────────────────────────
@@ -378,27 +536,34 @@
       announceTimer = setTimeout(() => { statusEl.textContent = text; }, 60);
     }
 
-    // A fókusz egy sor gombján: melyik óra, melyik sorváltozat (asztali vagy mobil).
+    // A fókusz egy sor elemén: melyik óra, melyik sorváltozat (asztali vagy
+    // mobil), és melyik rész (a gomb, a részletek kapcsolója vagy linkje).
+    const FOCUS_PARTS = { action: '.schedule-action-btn', details: '[data-schedule-details]', link: '.schedule-details-link' };
     function rowFocusKey(el) {
       const row = el?.closest?.('.schedule-row[data-row-id]');
-      if (!row || !container.contains(row) || !el.classList.contains('schedule-action-btn')) return null;
-      return { id: row.dataset.rowId, variant: row.dataset.rowVariant };
+      if (!row || !container.contains(row)) return null;
+      const part = Object.keys(FOCUS_PARTS).find(k => el.matches(FOCUS_PARTS[k]));
+      return part ? { id: row.dataset.rowId, variant: row.dataset.rowVariant, part } : null;
     }
-    // Visszaállítja a fókuszt ugyanannak az órának a gombjára, ha nincs ilyen
-    // (vagy tiltott), a konténerre.
+    function findRow(id, variant) {
+      return [...container.querySelectorAll('.schedule-row[data-row-id]')]
+        .find(r => r.dataset.rowId === id && (!variant || r.dataset.rowVariant === variant)) || null;
+    }
+    // Visszaállítja a fókuszt ugyanannak az órának ugyanarra az elemére, ha
+    // nincs ilyen (vagy tiltott), a konténerre.
     function restoreFocus(key) {
       if (!key) return;
-      const btn = [...container.querySelectorAll('.schedule-row[data-row-id]')]
-        .find(r => r.dataset.rowId === key.id && r.dataset.rowVariant === key.variant)
-        ?.querySelector('.schedule-action-btn');
-      if (btn && !btn.disabled) btn.focus({ preventScroll: true });
+      const el = findRow(key.id, key.variant)?.querySelector(FOCUS_PARTS[key.part || 'action']);
+      if (el && !el.disabled) el.focus({ preventScroll: true });
       else container.focus({ preventScroll: true });
     }
 
-    function getTypeName(t) {
+    function typeLabel(t) {
       const found = state.classTypes.find(ct => ct.value === t);
-      return found ? escapeHtml(found.label) : (escapeHtml(t) || 'Pilates');
+      const label = found ? found.label : t;
+      return label == null || label === '' ? 'Pilates' : String(label);
     }
+    const getTypeName = (t) => escapeHtml(typeLabel(t));
 
     function formatSavedAt(ms) {
       return new Date(ms).toLocaleString('hu-HU', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -414,7 +579,7 @@
 
     function bannerHtml(ms) {
       const when = ms ? ` Ez a legutóbb betöltött állapot (${escapeHtml(formatSavedAt(ms))}), a szabad helyek eltérhetnek.` : ' A szabad helyek eltérhetnek.';
-      return `<div class="schedule-stale-banner rounded border px-3 py-2 mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      return `<div class="schedule-stale-banner rounded border px-3 py-2 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <p class="small mb-0">Nem sikerült frissíteni az órarendet.${when} Kérdésed van? Hívj: ${PHONE_HTML}</p>
         <button type="button" class="btn btn-sage-outline schedule-retry-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px" data-schedule-retry>Újrapróbálom</button>
       </div>`;
@@ -425,66 +590,142 @@
           <p class="small mb-0">Nézz vissza hamarosan, vagy kövess minket az <a href="https://www.instagram.com/balancestudio_esztergom/" target="_blank" rel="noopener" style="color:inherit">Instagramon</a>. Kérdésed van? Hívj: ${PHONE_HTML}</p>
         </div>`;
 
-    const NO_MATCH_HTML = `<div class="text-center py-5" style="color:var(--sage-700)">
-          <p class="fw-medium mb-3">Egy óra sem felel meg a beállított szűrőknek.</p>
-          <button type="button" class="btn btn-sage-outline schedule-reset-filters-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px" data-schedule-reset>Szűrők törlése</button>
+    const emptyBox = (text, btnAttr, btnText) => `<div class="text-center py-5" style="color:var(--sage-700)">
+          <p class="fw-medium mb-3">${text}</p>
+          <button type="button" class="btn btn-sage-outline schedule-reset-filters-btn d-inline-flex align-items-center justify-content-center px-4" style="min-height:44px" ${btnAttr}>${btnText}</button>
         </div>`;
+    const NO_MATCH_HTML = emptyBox('Egy óra sem felel meg a beállított szűrőknek.', 'data-schedule-reset', 'Szűrők törlése');
+    // Ha más szűrő is aktív, nem „minden óra" telt be, csak a kiválasztottak.
+    const allFullText = (narrowed) => narrowed ? 'A kiválasztott órák mind beteltek.' : 'Most minden óra betelt.';
+    const allFullHtml = (signedIn, narrowed) => emptyBox(allFullText(narrowed) + (signedIn
+      ? ' A betelt óráknál feliratkozhatsz a várólistára, és e-mailt küldünk, ha felszabadul egy hely.'
+      : ' Belépés után feliratkozhatsz a várólistára, és e-mailt küldünk, ha felszabadul egy hely.'),
+      'data-schedule-show-full', 'Betelt órák mutatása');
+    const noTypeHtml = (label) => emptyBox(`Most nincs meghirdetett ${escapeHtml(label)} óra.`, 'data-schedule-show-all', 'Minden óra mutatása');
+
+    // M10: ha a közelgő órák legalább fele betelt, egy mondat a várólistáról.
+    const waitlistNoteHtml = (signedIn) => `<p class="schedule-waitlist-note">${signedIn
+      ? 'Sok óra betelt. Feliratkozhatsz a várólistára, és e-mailt küldünk, ha felszabadul egy hely.'
+      : 'Sok óra betelt. Belépés után várólistára iratkozhatsz, és e-mailt küldünk, ha felszabadul egy hely.'}</p>`;
+
+    // Belépés után vissza ugyanehhez az órához (a login.html a next-et ellenőrzi).
+    function loginHref(cls) {
+      // Csak a feloldott típus megy tovább, nyers érték nem.
+      const t = typeParam?.value ? normalizeTypeKey(typeParam.value) : '';
+      return 'login.html?next=' + encodeURIComponent(`index.html${t ? `?tipus=${t}` : ''}#ora-${cls.id}`);
+    }
 
     // Egy sor gombja. Csak az élő, aktív állapot kap data-action attribútumot.
+    // A gomb leírása (aria-describedby) a nap, a sor időpontja és típusa.
     const ACTION_CLASS = {
       book: 'btn-sage book-btn',
       cancel: 'btn-outline-secondary cancel-btn',
       'wl-join': 'btn-sage-outline waitlist-join-btn',
       'wl-leave': 'btn-outline-warning waitlist-leave-btn'
     };
-    function actionHtml(cls, a) {
-      const title = a.title ? ` title="${escapeHtml(a.title)}"` : '';
-      if (a.kind === 'login') return `<a href="${escapeHtml(a.href)}" class="btn btn-sm btn-sage schedule-action-btn">${escapeHtml(a.label)}</a>`;
+    function actionHtml(cls, a, variant, dh) {
+      const rid = escapeHtml(cls.id);
+      const desc = [dh, ...(variant === 'desktop' ? [`tm-d-${rid}`, `rt-d-${rid}`] : [`rt-m-${rid}`])].filter(Boolean).join(' ');
+      const attrs = ` aria-describedby="${desc}"` + (a.title ? ` title="${escapeHtml(a.title)}"` : '');
+      const label = escapeHtml(a.label);
+      if (a.kind === 'login') {
+        const cl = a.variant === 'waitlist' ? 'btn-sage-outline schedule-login-wl' : 'btn-sage';
+        // A title a leírás mellett nem hangzik el: a belépés ténye a névben van.
+        return `<a href="${escapeHtml(loginHref(cls))}" class="btn btn-sm ${cl} schedule-action-btn"${attrs}>${label}<span class="visually-hidden">, belépés szükséges</span></a>`;
+      }
       if (a.kind === 'booked') {
-        return `<button type="button" class="btn btn-sm btn-outline-secondary schedule-action-btn" disabled${title}>${escapeHtml(a.label)}</button>`;
+        return `<button type="button" class="btn btn-sm btn-outline-secondary schedule-action-btn" disabled${attrs}>${label}</button>`;
       }
       // Átmeneti állapot („Frissítés...", „Foglalás..."): aria-disabled, nem
       // disabled, hogy a billentyűzet fókusza a gombon maradhasson. Nincs
       // data-action, így a kattintás hatástalan.
       if (a.disabled) {
-        return `<button type="button" class="btn btn-sm btn-outline-secondary schedule-btn-wait schedule-action-btn" aria-disabled="true"${title}>${escapeHtml(a.label)}</button>`;
+        return `<button type="button" class="btn btn-sm btn-outline-secondary schedule-btn-wait schedule-action-btn" aria-disabled="true"${attrs}>${label}</button>`;
       }
       const wl = a.waitlistId ? ` data-waitlist-id="${escapeHtml(a.waitlistId)}"` : '';
-      return `<button type="button" class="btn btn-sm ${ACTION_CLASS[a.kind]} schedule-action-btn" data-action="${a.action}" data-class-id="${escapeHtml(cls.id)}"${wl}${title}>${escapeHtml(a.label)}</button>`;
+      return `<button type="button" class="btn btn-sm ${ACTION_CLASS[a.kind]} schedule-action-btn" data-action="${a.action}" data-class-id="${rid}"${wl}${attrs}>${label}</button>`;
+    }
+
+    // Elválasztó: látva „|", a képernyőolvasónak vessző (különben egybeolvasná
+    // az időpontot és a típust). 360 px alatt a látható rész eltűnik (CSS).
+    const SEP = '<span class="sep-v" aria-hidden="true"> | </span><span class="visually-hidden">, </span>';
+    const CHEVRON = '<svg class="schedule-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/></svg>';
+    const STUDIO_ADDRESS = 'Stúdió, Batthyány Lajos u. 11.';
+
+    // F3: a lenyíló részletek. A leírás és a helyszín csak élő adatban van
+    // (a pillanatkép fehérlistája kihagyja őket), ilyenkor nem látszanak.
+    function detailsHtml(cls, seat, variant, open) {
+      const rid = escapeHtml(cls.id);
+      const label = typeLabel(cls.type);
+      const items = [['Időpont', `${escapeHtml(cls.startTime)} - ${getEndTime(cls.startTime, cls.duration)} (${parseInt(cls.duration) || 60} perc)`]];
+      const title = typeof cls.title === 'string' ? cls.title.trim() : '';
+      if (title && title.toLowerCase() !== label.trim().toLowerCase()) items.push(['Óra', escapeHtml(title)]);
+      if (cls.instructorName) items.push(['Oktató', escapeHtml(cls.instructorName)]);
+      const cap = Number(cls.maxCapacity);
+      const seats = [seat.label, Number.isFinite(cap) && cap > 0 ? `${cap} fős csoport` : ''].filter(Boolean).join(', ');
+      if (seats) items.push(['Létszám', escapeHtml(seats)]);
+      if (typeof cls.location === 'string') {
+        const loc = cls.location.trim();
+        items.push(['Helyszín', !loc || loc.toLowerCase() === 'stúdió' ? STUDIO_ADDRESS : escapeHtml(loc)]);
+      }
+      const desc = typeof cls.description === 'string' ? cls.description.trim() : '';
+      return `<div class="schedule-details${variant === 'desktop' ? ' col-12' : ''}" id="det-${variant[0]}-${rid}"${open ? '' : ' hidden'}>
+              <dl class="schedule-details-list">${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+              ${desc ? `<p class="schedule-details-desc">${escapeHtml(desc)}</p>` : ''}
+              <a href="${typePageHref(cls.type)}" class="btn btn-sage-outline schedule-details-link">Az óratípusról</a>
+            </div>`;
     }
 
     // Egy órasor HTML-je (asztali és mobil változat). A sor kinézete csak itt van.
-    function rowHtml(cls, a) {
-      const isFull = Number(cls.currentBookings) >= Number(cls.maxCapacity);
-      const free = Number(cls.maxCapacity) - Number(cls.currentBookings);
+    // Mobilon nincs fotó és név a sorban: egy oktatónál a lista fölötti sáv
+    // mutatja, több oktatónál a név a második sor végén áll (multi).
+    function rowHtml(cls, a, multi, dh) {
+      const seat = seatInfo(cls);
+      const seatHtml = seat.label ? `<span class="seat seat-${seat.level}">${seat.label}</span>` : '';
       const end = getEndTime(cls.startTime, cls.duration);
-      let statusHtml, statusClass;
-      if (isFull) { statusHtml = 'Minden hely betelt!'; statusClass = 'text-danger'; }
-      else if (free <= 2) { statusHtml = `${free} szabad hely!`; statusClass = 'text-danger'; }
-      else { statusHtml = `${free} szabad hely`; statusClass = 'text-success'; }
-      const actionBtn = actionHtml(cls, a);
+      const dur = parseInt(cls.duration) || 60;
       const img = escapeHtml(state.photoUrl);
       const name = escapeHtml(cls.instructorName);
-
+      const typeName = getTypeName(cls.type);
+      const title = typeof cls.title === 'string' ? cls.title.trim() : '';
+      const showTitle = title && title.toLowerCase() !== typeLabel(cls.type).trim().toLowerCase();
+      const open = state.openDetails.has(cls.id);
       const rid = escapeHtml(cls.id);
-      return `<div class="schedule-row d-none d-md-flex align-items-center row px-3" data-row-id="${rid}" data-row-variant="desktop">
-            <div class="col-1 d-flex justify-content-center"><img src="${img}" alt="${name}" class="instructor-avatar" width="44" height="44"></div>
+      const meta = [`${dur} perc`, seatHtml, multi && name ? name : ''].filter(Boolean)
+        .map(x => `<span class="meta-item">${x}</span>`).join(SEP);
+      return `<div class="schedule-row d-none d-md-flex align-items-center row px-3${open ? ' is-open' : ''}" data-row-id="${rid}" data-row-variant="desktop">
+            <div class="col-1 d-flex justify-content-center"><img src="${img}" alt="" class="instructor-avatar" width="44" height="44"></div>
             <div class="col-2 fw-medium">${name}</div>
-            <div class="col-3"><div class="fw-semibold">${escapeHtml(cls.startTime)} - ${end}</div><div class="small fw-semibold ${statusClass}">${statusHtml}</div></div>
-            <div class="col-4"><div>${getTypeName(cls.type)}</div>${cls.title?`<div class="text-muted small">${escapeHtml(cls.title)}</div>`:''}</div>
-            <div class="col-2 text-end">${actionBtn}</div>
+            <div class="col-3"><div class="fw-semibold" id="tm-d-${rid}">${escapeHtml(cls.startTime)} - ${end}</div>${seatHtml ? `<div class="small">${seatHtml}</div>` : ''}</div>
+            <div class="col"><button type="button" class="schedule-row-main schedule-row-main-d" data-schedule-details aria-expanded="${open}" aria-controls="det-d-${rid}" id="rt-d-${rid}"><span class="schedule-row-text"><span class="d-block">${typeName}</span>${showTitle ? `<span class="d-block text-muted small">${escapeHtml(title)}</span>` : ''}</span>${CHEVRON}</button></div>
+            <div class="col-auto schedule-col-action">${actionHtml(cls, a, 'desktop', dh)}</div>
+            ${detailsHtml(cls, seat, 'desktop', open)}
           </div>
-          <div class="schedule-row d-md-none px-3" data-row-id="${rid}" data-row-variant="mobile">
-            <div class="d-flex align-items-center gap-3">
-              <img src="${img}" alt="${name}" class="instructor-avatar flex-shrink-0" width="44" height="44">
-              <div class="flex-grow-1">
-                <div class="fw-medium">${name}</div>
-                <div class="small text-muted">${escapeHtml(cls.startTime)} - ${end} · ${getTypeName(cls.type)}</div>
-                <div class="small fw-semibold ${statusClass}">${statusHtml}</div>
-              </div>
-              <div class="flex-shrink-0">${actionBtn}</div>
+          <div class="schedule-row schedule-row-m d-md-none${open ? ' is-open' : ''}" data-row-id="${rid}" data-row-variant="mobile">
+            <div class="schedule-row-line">
+              <button type="button" class="schedule-row-main" data-schedule-details aria-expanded="${open}" aria-controls="det-m-${rid}" id="rt-m-${rid}">
+                <span class="schedule-row-text"><span class="schedule-row-title"><span class="row-time">${escapeHtml(cls.startTime)}</span>${SEP}${typeName}</span><span class="visually-hidden">, </span><span class="schedule-row-meta">${meta}</span></span>${CHEVRON}
+              </button>
+              <div class="schedule-row-action">${actionHtml(cls, a, 'mobile', dh)}</div>
             </div>
+            ${detailsHtml(cls, seat, 'mobile', open)}
           </div>`;
+    }
+
+    // A részletek nyitása és zárása újrarajzolás nélkül (a fókusz a helyén marad);
+    // az állapot a state.openDetails-ben túléli a következő kirajzolást.
+    function toggleDetails(btn) {
+      const id = btn.closest('.schedule-row[data-row-id]')?.dataset.rowId;
+      if (!id) return;
+      const open = !state.openDetails.has(id);
+      if (open) state.openDetails.add(id); else state.openDetails.delete(id);
+      container.querySelectorAll('.schedule-row[data-row-id]').forEach(r => {
+        if (r.dataset.rowId !== id) return;
+        r.classList.toggle('is-open', open);
+        r.querySelector('[data-schedule-details]')?.setAttribute('aria-expanded', String(open));
+        const d = r.querySelector('.schedule-details');
+        if (d) d.hidden = !open;
+      });
     }
 
     // Bejelentkezve a saját foglalások nem töltődtek be.
@@ -524,8 +765,37 @@
       const focusKey = rowFocusKey(document.activeElement);
       const focusWasInside = container.contains(document.activeElement) && document.activeElement !== container;
       renderInner();
+      updateFiltersCount();
       if (focusKey) restoreFocus(focusKey);
       else if (focusWasInside && !container.contains(document.activeElement)) container.focus({ preventScroll: true });
+      handleReturn();
+    }
+
+    // ── Visszatérés belépés után (index.html#ora-<id>) ────────
+    // Az első kirajzoláskor a sor (látható változata) középre gördül; amikor a
+    // gombja kattintható lesz, rákerül a fókusz, ha addig semmi nem kapott
+    // fókuszt; utána a cím hash nélküli lesz. Ha a sor nem látszik (szűrő, vagy
+    // már nincs ilyen óra), nem történik semmi.
+    const RETURN_ID = /^#ora-([A-Za-z0-9_-]{1,64})$/.exec(location.hash)?.[1] || null;
+    let returnScrolled = false, returnDone = !RETURN_ID;
+    function handleReturn() {
+      if (returnDone) return;
+      const row = [...container.querySelectorAll('.schedule-row[data-row-id]')]
+        .find(r => r.dataset.rowId === RETURN_ID && r.getClientRects().length) || null;
+      if (row && !returnScrolled) {
+        returnScrolled = true;
+        row.scrollIntoView({ block: 'center' });
+      }
+      // Kész: élő adat, ismert belépés, és belépve a saját adatok is megvannak.
+      const settled = state.phase === 'live' && !state.loading && state.authKnown &&
+        (!state.user || userReady() || userError());
+      if (!settled) return;
+      returnDone = true;
+      if (!row) return;
+      const btn = row.querySelector('.schedule-action-btn');
+      const untouched = !document.activeElement || document.activeElement === document.body;
+      if (btn && untouched && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true') btn.focus({ preventScroll: true });
+      try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* marad a cím */ }
     }
 
     function renderInner() {
@@ -554,26 +824,51 @@
         return announceState('error', 'Az órarendet most nem sikerült betölteni.');
       }
 
-      const typeVal = filterType.value;
-      const instrVal = filterInstructor.value;
-      const activeDays = new Set([...dayCheckboxes].filter(cb => cb.checked).map(cb => Number(cb.value)));
-      const filtered = upcoming.filter(c => {
-        if (typeVal !== 'all' && c.type !== typeVal) return false;
-        if (instrVal !== 'all' && c.instructorName !== instrVal) return false;
-        return activeDays.has(getDayOfWeek(c.date));
-      });
+      // Csak szabad helyek mellett a saját foglalás és várólista-bejegyzés marad.
+      const d = state.userData;
+      const keepIds = userReady() ? new Set([...d.bookings.keys(), ...d.waitlist.keys()]) : null;
+      const opts = {
+        type: filterType.value,
+        instructor: instructorCol.hidden ? 'all' : filterInstructor.value,
+        days: new Set([...dayCheckboxes].filter(cb => cb.checked).map(cb => Number(cb.value))),
+        onlyFree: filterFree.checked,
+        keepIds
+      };
+      const filtered = filterClasses(upcoming, opts);
 
       if (!filtered.length) {
-        container.innerHTML = banner + NO_MATCH_HTML;
-        return showBanner ? announceState('banner', 'Nem sikerült frissíteni az órarendet.') : announceState('nomatch', 'Egy óra sem felel meg a beállított szűrőknek.');
+        let empty = NO_MATCH_HTML, kind = 'nomatch', text = 'Egy óra sem felel meg a beállított szűrőknek.';
+        if (typeParam?.value && opts.type === typeParam.value && !filterClasses(upcoming, { type: opts.type }).length) {
+          text = `Most nincs meghirdetett ${typeLabel(opts.type)} óra.`;
+          empty = noTypeHtml(typeLabel(opts.type)); kind = 'notype';
+        } else if (opts.onlyFree && filterClasses(upcoming, { ...opts, onlyFree: false }).length) {
+          const narrowed = opts.type !== 'all' || opts.instructor !== 'all' || opts.days.size < 7;
+          text = allFullText(narrowed);
+          empty = allFullHtml(!!state.user, narrowed); kind = narrowed ? 'allfull-sel' : 'allfull';
+        }
+        container.innerHTML = banner + empty;
+        return showBanner ? announceState('banner', 'Nem sikerült frissíteni az órarendet.') : announceState(kind, text);
       }
+
+      // A lista fölött: várólista mondat (M10) és egy oktatónál az oktató sávja (M1).
+      const instructors = [...new Set(upcoming.map(c => c.instructorName).filter(Boolean))];
+      const multi = instructors.length > 1;
+      const full = upcoming.filter(c => seatInfo(c).isFull).length;
+      let html = banner + '<div class="schedule-prelude">' +
+        (full * 2 >= upcoming.length ? waitlistNoteHtml(!!state.user) : '') +
+        (instructors.length === 1
+          ? `<div class="schedule-instructor d-md-none"><img class="instructor-avatar" src="${escapeHtml(state.photoUrl)}" alt="" width="32" height="32"><span>Oktató: <strong>${escapeHtml(instructors[0])}</strong></span></div>`
+          : '') +
+        '</div>';
 
       const grouped = {};
       filtered.forEach(c => { (grouped[c.date] ??= []).push(c); });
-      let html = banner;
+      let first = true;
       for (const [date, classes] of Object.entries(grouped)) {
-        html += `<div class="schedule-date-header mt-3">${formatDate(date)}</div><div class="bg-white border border-top-0 rounded-bottom mb-2">`;
-        for (const cls of classes) html += rowHtml(cls, actionFor(cls, now));
+        const dh = 'dh-' + String(date).replace(/[^0-9A-Za-z-]/g, '');
+        html += `<div class="schedule-date-header${first ? ' is-first' : ''}" id="${dh}">${formatDate(date)}</div><div class="bg-white border border-top-0 rounded-bottom mb-2">`;
+        first = false;
+        for (const cls of classes) html += rowHtml(cls, actionFor(cls, now), multi, dh);
         html += '</div>';
       }
       container.innerHTML = html;
@@ -960,6 +1255,14 @@
       if (retry) { container.focus(); retryAll(); return; }
       const reset = e.target.closest('[data-schedule-reset]');
       if (reset) { container.focus(); resetFilters(); return; }
+      if (e.target.closest('[data-schedule-show-all]')) { container.focus(); showAllClasses(); return; }
+      if (e.target.closest('[data-schedule-show-full]')) { container.focus(); showFullClasses(); return; }
+      const details = e.target.closest('[data-schedule-details]');
+      if (details) { toggleDetails(details); return; }
+      // K2: dupla koppintás második fele, vagy kattintás közvetlenül egy
+      // szűrő miatti újrarajzolás után: nem foglal, és belépésre sem visz.
+      const act = e.target.closest('button[data-action], a.schedule-action-btn');
+      if (act && (e.detail > 1 || performance.now() < actionGuardUntil)) { e.preventDefault(); return; }
       const btn = e.target.closest('button[data-action]');
       if (btn && !btn.disabled) handleAction(btn);
     });

@@ -136,7 +136,7 @@
           <div class="card-body p-4 p-md-5">
             <h2 class="h4 fw-bold mb-3" style="color: var(--sage-800);">Következő Hot Pilates órák</h2>
             <div id="hot-classes" class="text-muted">
-              Az aktuális Hot Pilates időpontokat az <a href="index.html" style="color:var(--sage-700)">órarendben</a> találod.
+              Az aktuális Hot Pilates időpontokat az <a href="index.html?tipus=hot" style="color:var(--sage-700)">órarendben</a> találod.
             </div>
           </div>
         </div>
@@ -152,7 +152,7 @@
         </div>
 
         <div class="d-flex flex-wrap justify-content-center gap-2 mt-4">
-          <a href="index.html" class="btn btn-sage px-4 py-2">Órarend és foglalás</a>
+          <a href="index.html?tipus=hot" class="btn btn-sage px-4 py-2">Órarend és foglalás</a>
           <a href="class-types.html" class="btn btn-sage-outline px-4 py-2">Többi óratípus</a>
         </div>
 
@@ -199,8 +199,8 @@
         );
       }).join('') + '</ul>'
         + (seats === 'none'
-          ? 'Lehet, hogy ezek az időpontok már nem frissek. A pontos időpontokat az <a href="index.html" style="color:var(--sage-700)">órarendben</a> találod.'
-          : 'Helyet az <a href="index.html" style="color:var(--sage-700)">órarendben</a> tudsz foglalni.');
+          ? 'Lehet, hogy ezek az időpontok már nem frissek. A pontos időpontokat az <a href="index.html?tipus=hot" style="color:var(--sage-700)">órarendben</a> találod.'
+          : 'Helyet az <a href="index.html?tipus=hot" style="color:var(--sage-700)">órarendben</a> tudsz foglalni.');
     }
 
     const snap = readScheduleSnapshot();
@@ -219,7 +219,7 @@
       const classes = pickHot(all);
       if (!classes.length) {
         hotEl.innerHTML = 'Jelenleg nincs meghirdetett Hot Pilates óra. Nézz vissza hamarosan, az új időpontok az '
-          + '<a href="index.html" style="color:var(--sage-700)">órarendben</a> jelennek meg.';
+          + '<a href="index.html?tipus=hot" style="color:var(--sage-700)">órarendben</a> jelennek meg.';
         return;
       }
       renderHot(classes, 'live');
