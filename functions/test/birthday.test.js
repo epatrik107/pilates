@@ -25,6 +25,11 @@ async function withMockedNetwork(handler, run) {
   }
 }
 
+// A sendBirthdayEmails végén futó egyszeri órafotó-takarítás (lásd
+// class-photo-cleanup.test.js) itt már kész: így ezek a tesztek csak a
+// születésnapi írásokat látják.
+const CLEANUP_DONE = { 'maintenance/classPhotoCleanup': { cleaned: 0, scanned: 0 } };
+
 function birthdayUser(monthDay, overrides = {}) {
   return {
     name: 'Teszt Elek',
@@ -81,6 +86,7 @@ test('sendBirthdayEmails emails today\'s birthdays once and marks the year', asy
   const otherDay = today === '01-01' ? '01-02' : '01-01';
 
   const mock = createFirestoreMock({
+    ...CLEANUP_DONE,
     'users/u1': birthdayUser(today, { email: 'u1@example.com' }),
     'users/u2': birthdayUser(today, { email: 'u2@example.com', birthdayEmailOptOut: true }),
     'users/u3': birthdayUser(today, { email: 'u3@example.com', lastBirthdayEmailYear: year }),
@@ -110,7 +116,7 @@ test('sendBirthdayEmails emails today\'s birthdays once and marks the year', asy
 test('a failed birthday email does not mark the user as greeted', async () => {
   const probe = loadFunctions();
   const [today] = probe.__test.birthdayMonthDaysFor(new Date());
-  const mock = createFirestoreMock({ 'users/u1': birthdayUser(today) });
+  const mock = createFirestoreMock({ ...CLEANUP_DONE, 'users/u1': birthdayUser(today) });
   const functions = loadFunctions({ db: mock.db });
 
   await withMockedNetwork(async () => ({ ok: false, text: async () => 'rate limited' }), async (logs) => {

@@ -24,6 +24,10 @@ class TestTimestamp {
 
 const SERVER_TIMESTAMP = Object.freeze({ __serverTimestamp: true });
 const DELETE_FIELD = Object.freeze({ __deleteField: true });
+// A FieldPath.documentId() helyettesítője (rendezés a dokumentum azonosítója szerint).
+const DOCUMENT_ID = Object.freeze({ __documentId: true });
+// A valódi Firestore egy kötegben (WriteBatch) legfeljebb ennyi írást fogad el.
+const MAX_BATCH_WRITES = 500;
 
 // A FieldValue.delete() jelölésű kulcsokat kiveszi, a többit felülírja.
 function applyPatch(current, patch) {
@@ -47,6 +51,11 @@ function snapshot(ref, value) {
 function createFirestoreMock(initialDocuments = {}) {
   const documents = new Map(Object.entries(initialDocuments));
   const writes = [];
+  // Minden olvasás (tranzakción kívül és belül is): { type: 'doc', path } vagy
+  // { type: 'query', collectionName, size }. A költséget ellenőrző tesztekhez.
+  const reads = [];
+  // Minden sikeresen véglegesített köteg (db.batch()) írásainak száma.
+  const batches = [];
   let autoId = 0;
   let transactionQueue = Promise.resolve();
 
@@ -58,7 +67,15 @@ function createFirestoreMock(initialDocuments = {}) {
       id: resolvedId,
       path: `${collectionName}/${resolvedId}`
     };
-    ref.get = async () => snapshot(ref, documents.get(ref.path));
+    ref.get = async () => {
+      reads.push({ type: 'doc', path: ref.path });
+      return snapshot(ref, documents.get(ref.path));
+    };
+    // Mint az Admin SDK set()-je merge nélkül: a teljes dokumentumot felülírja.
+    ref.set = async (data) => {
+      documents.set(ref.path, { ...data });
+      writes.push({ operation: 'set', ref, data });
+    };
     ref.update = async (patch) => {
       if (!documents.has(ref.path)) throw new Error(`NOT_FOUND: ${ref.path}`);
       const current = documents.get(ref.path);
@@ -87,7 +104,29 @@ function createFirestoreMock(initialDocuments = {}) {
       if (operator !== '==') throw new Error(`Unsupported test operator: ${operator}`);
       entries = entries.filter((entry) => entry.data()?.[field] === expected);
     }
+    // Rendezés nélkül a beszúrás sorrendje marad (a meglévő tesztek erre építenek).
+    if (query.orderField !== undefined) {
+      if (query.orderField !== DOCUMENT_ID) throw new Error('Unsupported test orderBy: only FieldPath.documentId()');
+      entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    }
+    if (query.cursor !== undefined) {
+      if (query.orderField !== DOCUMENT_ID) throw new Error('Test startAfter() needs orderBy(FieldPath.documentId())');
+      const afterId = typeof query.cursor === 'string' ? query.cursor : query.cursor.id;
+      entries = entries.filter((entry) => entry.id > afterId);
+    }
     if (query.limitValue !== undefined) entries = entries.slice(0, query.limitValue);
+    // select(): a találat csak a kért mezőket hordozza, és csak ha léteznek.
+    if (query.fields !== undefined) {
+      entries = entries.map((entry) => {
+        const full = entry.data();
+        const projected = {};
+        for (const field of query.fields) {
+          if (Object.hasOwn(full, field)) projected[field] = full[field];
+        }
+        return snapshot(entry.ref, projected);
+      });
+    }
+    reads.push({ type: 'query', collectionName: query.collectionName, size: entries.length });
 
     return {
       docs: entries,
@@ -96,17 +135,27 @@ function createFirestoreMock(initialDocuments = {}) {
     };
   }
 
-  function queryRef(collectionName, filters = [], limitValue) {
+  function queryRef(collectionName, filters = [], limitValue, extras = {}) {
     return {
       kind: 'query',
       collectionName,
       filters,
       limitValue,
+      ...extras,
       where(field, operator, value) {
-        return queryRef(collectionName, [...filters, [field, operator, value]], limitValue);
+        return queryRef(collectionName, [...filters, [field, operator, value]], limitValue, extras);
       },
       limit(value) {
-        return queryRef(collectionName, filters, value);
+        return queryRef(collectionName, filters, value, extras);
+      },
+      orderBy(field) {
+        return queryRef(collectionName, filters, limitValue, { ...extras, orderField: field });
+      },
+      startAfter(cursor) {
+        return queryRef(collectionName, filters, limitValue, { ...extras, cursor });
+      },
+      select(...fields) {
+        return queryRef(collectionName, filters, limitValue, { ...extras, fields });
       },
       async get() {
         return querySnapshot(this);
@@ -129,11 +178,13 @@ function createFirestoreMock(initialDocuments = {}) {
       async get(ref) {
         assertNoWrites();
         if (ref.kind === 'query') return querySnapshot(ref);
+        reads.push({ type: 'doc', path: ref.path });
         return snapshot(ref, documents.get(ref.path));
       },
       async getAll(...refs) {
         if (refs.length < 1) throw new Error('Function "Transaction.getAll()" requires at least 1 argument.');
         assertNoWrites();
+        refs.forEach((ref) => reads.push({ type: 'doc', path: ref.path }));
         return refs.map((ref) => snapshot(ref, documents.get(ref.path)));
       },
       set(ref, data) {
@@ -172,9 +223,52 @@ function createFirestoreMock(initialDocuments = {}) {
     });
   }
 
+  // Kötegelt írás (WriteBatch), a valódi Admin SDK szabályaival: a commit
+  // egyszerre érvényesít mindent vagy semmit, nem létező dokumentum update-je
+  // NOT_FOUND hibával az egész köteget elbuktatja, egy köteg legfeljebb
+  // MAX_BATCH_WRITES írást visz, és commit után a köteg nem használható újra.
+  function createBatch() {
+    const pending = [];
+    let committed = false;
+    const assertOpen = () => {
+      if (committed) throw new Error('Cannot modify a WriteBatch that has been committed.');
+    };
+    const batch = {
+      set(ref, data) { assertOpen(); pending.push({ operation: 'set', ref, data }); return batch; },
+      update(ref, patch) { assertOpen(); pending.push({ operation: 'update', ref, data: patch }); return batch; },
+      delete(ref) { assertOpen(); pending.push({ operation: 'delete', ref }); return batch; },
+      async commit() {
+        assertOpen();
+        committed = true;
+        if (pending.length > MAX_BATCH_WRITES) {
+          throw Object.assign(new Error(`3 INVALID_ARGUMENT: maximum ${MAX_BATCH_WRITES} writes allowed per request`), { code: 3 });
+        }
+        const next = new Map(documents);
+        for (const { operation, ref, data } of pending) {
+          if (operation === 'set') next.set(ref.path, { ...data });
+          else if (operation === 'delete') next.delete(ref.path);
+          else {
+            if (!next.has(ref.path)) {
+              throw Object.assign(new Error(`5 NOT_FOUND: No document to update: ${ref.path}`), { code: 5 });
+            }
+            next.set(ref.path, applyPatch(next.get(ref.path), data));
+          }
+        }
+        documents.clear();
+        next.forEach((value, key) => documents.set(key, value));
+        writes.push(...pending);
+        batches.push(pending.length);
+      }
+    };
+    return batch;
+  }
+
   const db = {
     collection(collectionName) {
       return collectionRef(collectionName);
+    },
+    batch() {
+      return createBatch();
     },
     // A valódi Firestore az ugyanazokat a dokumentumokat érintő tranzakciókat
     // sorba állítja. Itt minden tranzakció egymás után fut, így a párhuzamos
@@ -194,6 +288,10 @@ function createFirestoreMock(initialDocuments = {}) {
   return {
     db,
     writes,
+    reads,
+    batches,
+    // A teljes tár másolata (útvonal -> adat), összehasonlításhoz.
+    dump: () => Object.fromEntries([...documents.entries()].map(([key, value]) => [key, { ...value }])),
     getData: (pathName) => documents.get(pathName),
     hasDocument: (pathName) => documents.has(pathName)
   };
@@ -246,6 +344,7 @@ module.exports.__test = {
   bookingConfirmationHtml,
   isClassFull,
   spotWasFreed,
+  onlyInstructorPhotoChanged,
   selectWaitlistRecipients,
   sendEmailBatch,
   sendEmailBatchWithRetry,
@@ -268,7 +367,9 @@ module.exports.__test = {
   birthdayHtml,
   budapestDateParts,
   birthdayMonthDaysFor,
-  selectBirthdayRecipients
+  selectBirthdayRecipients,
+  cleanupClassInstructorPhotos,
+  runClassPhotoCleanup
 };`;
 
   const passthrough = (...args) => args.at(-1);
@@ -278,10 +379,12 @@ module.exports.__test = {
       serverTimestamp: () => SERVER_TIMESTAMP,
       increment: (amount) => ({ __increment: amount }),
       delete: () => DELETE_FIELD
-    }
+    },
+    FieldPath: { documentId: () => DOCUMENT_ID }
   });
   const firebaseAdmin = { initializeApp() {}, firestore, auth: () => adminAuth };
   const modules = {
+    'node:util': require('node:util'),
     'firebase-functions/v2/firestore': {
       onDocumentCreated: passthrough,
       onDocumentDeleted: passthrough,
@@ -296,7 +399,7 @@ module.exports.__test = {
       defineSecret: () => ({ value: () => secretValue })
     },
     'firebase-admin': firebaseAdmin,
-    'firebase-admin/firestore': { FieldValue: firestore.FieldValue, Timestamp: firestore.Timestamp }
+    'firebase-admin/firestore': { FieldValue: firestore.FieldValue, Timestamp: firestore.Timestamp, FieldPath: firestore.FieldPath }
   };
   const testRequire = (moduleName) => {
     if (Object.hasOwn(modules, moduleName)) return modules[moduleName];
@@ -311,6 +414,7 @@ module.exports.__test = {
 
 module.exports = {
   DELETE_FIELD,
+  DOCUMENT_ID,
   SERVER_TIMESTAMP,
   TestHttpsError,
   TestTimestamp,

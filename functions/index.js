@@ -4,6 +4,8 @@
 //  1. onBookingCreated  - foglalás visszaigazoló email
 //  2. sendDailyReminders - 24 órás emlékeztető (naponta 08:00)
 //  3. sendBirthdayEmails - születésnapi email (naponta 09:00)
+//     A végén egyszeri takarítás fut: a régi órák instructorPhoto
+//     mezőjének törlése (cleanupClassInstructorPhotos).
 //  4. notifyWaitlistOnSpotFreed - az óra módosulásakor fut:
 //     a) elmaradó vagy áthelyezett óra: a foglalások frissítése és
 //        a foglalók, várólistások értesítése,
@@ -20,7 +22,8 @@ const { onSchedule }        = require('firebase-functions/v2/scheduler');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret }      = require('firebase-functions/params');
 const admin                 = require('firebase-admin');
-const { FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { FieldValue, FieldPath, Timestamp } = require('firebase-admin/firestore');
+const { isDeepStrictEqual } = require('node:util');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -56,6 +59,14 @@ const NOTICE_MERGE_MIN_AGE_MINUTES = 2;
 const EMAIL_RETRY_DELAY_MS = 1500;
 // Címzettenkénti küldésnél ennyi szünet van két levél között (a Resend kéréskorlátja miatt).
 const EMAIL_SINGLE_GAP_MS = 600;
+// Egyszeri takarítás (régi órák instructorPhoto mezője), lásd cleanupClassInstructorPhotos.
+// Egy lap = egy köteg: jóval a kötegenkénti MAX_TX_WRITES alatt, és a fotókkal
+// együtt is csak néhány MB kerül egyszerre a memóriába.
+const CLASS_PHOTO_CLEANUP_PAGE_SIZE = 100;
+// A takarítás saját időkerete, és a function indulásától számított legkésőbbi
+// vége. Az ütemezett function időkorlátja 60 másodperc (nincs külön beállítva).
+const CLASS_PHOTO_CLEANUP_BUDGET_MS = 25 * 1000;
+const CLASS_PHOTO_CLEANUP_LATEST_END_MS = 45 * 1000;
 
 // A helyi Firebase emulátorban soha nem megy ki valódi email.
 const IS_EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
@@ -279,6 +290,17 @@ function classChangeKind(before, after, now = new Date()) {
     || text(before.description) !== text(after.description)
     || (Number(before.duration) || 60) !== (Number(after.duration) || 60);
   return copiedChanged ? 'sync' : 'none';
+}
+
+// Igaz, ha az óra módosításában az instructorPhoto mezőn kívül semmi nem
+// változott (például az egyszeri fotótakarítás). Ilyenkor a triggernek nincs
+// dolga. Mélyen hasonlít, mert az esemény két oldala külön példány: a
+// classChangeKind egy objektum típusú mezőt (például helyszínt) itt is
+// változásnak látna, és levelet küldene.
+function onlyInstructorPhotoChanged(before, after) {
+  if (!before || !after) return false;
+  const rest = ({ instructorPhoto, ...others }) => others;
+  return isDeepStrictEqual(rest(before), rest(after));
 }
 
 function isClassFull(cls) {
@@ -1813,6 +1835,8 @@ exports.notifyWaitlistOnSpotFreed = onDocumentUpdated(
     const after  = event.data?.after?.data();
     const classId = event.params.classId;
 
+    if (onlyInstructorPhotoChanged(before, after)) return;
+
     await handleClassScheduleChange(classId, before, after);
 
     if (!spotWasFreed(before, after) || after.archived === true) return;
@@ -2038,37 +2062,167 @@ exports.sendDailyReminders = onSchedule(
 //     születésnapja (birthdayMonthDay == "MM-DD"), és küld
 //     egy 50% kedvezményes emailt. Évente egyszer küld
 //     (lastBirthdayEmailYear flag).
+//
+//     A levelek után, tőlük függetlenül fut az egyszeri órafotó-takarítás
+//     (runClassPhotoCleanup). Azért itt, mert ez a legkönnyebb ütemezett
+//     function: a 60 másodperces időkorlátjából szinte semmit nem használ el.
 // ═══════════════════════════════════════════════════════════
+async function sendTodaysBirthdayEmails() {
+  const now         = new Date();
+  const monthDays   = birthdayMonthDaysFor(now);
+  const currentYear = budapestDateParts(now).year;
+
+  const snaps = await Promise.all(
+    monthDays.map(monthDay => db.collection('users').where('birthdayMonthDay', '==', monthDay).get())
+  );
+  const users = snaps.flatMap(snap => snap.docs.map(docSnap => ({ id: docSnap.id, ref: docSnap.ref, data: docSnap.data() })));
+  const recipients = selectBirthdayRecipients(users, currentYear);
+
+  console.log(`Birthday check: ${users.length} users have birthday on ${monthDays.join(', ')}, ${recipients.length} to email`);
+
+  const results = await Promise.allSettled(
+    recipients.map(async ({ id, ref, data }) => {
+      await sendEmail({
+        apiKey:  RESEND_API_KEY.value(),
+        to:      data.email,
+        subject: 'Boldog születésnapot! 🎂 Ajándék vár rád a Balance Studióban',
+        html:    birthdayHtml({ userName: data.name })
+      });
+
+      await ref.update({ lastBirthdayEmailYear: currentYear });
+      console.log(`Birthday email sent to user ${id}`);
+    })
+  );
+
+  const errors = results.filter(r => r.status === 'rejected');
+  if (errors.length) console.error(`${errors.length} birthday email(s) failed`, errors.map(e => e.reason?.message));
+}
+
+// ── Egyszeri takarítás: a régi órák instructorPhoto mezője ──────
+// Régen minden új óra dokumentumába bekerült az oktató fotója (adat-URL,
+// óránként kb. 35 KB). Az oldal ezt sehol nem használja (a fotó a
+// settings/studio dokumentumból jön), csak az órák letöltését lassítja.
+//
+// A takarítás a classes kollekciót lapozza végig a dokumentum azonosítója
+// szerint, és ahol a mező létezik, ott törli (más mezőhöz nem nyúl). Ha egy
+// teljes végigolvasás minden írása sikerült, a maintenance/classPhotoCleanup
+// dokumentumba jelzőt ír: onnantól a napi költség ennek az egy dokumentumnak
+// az olvasása. A maintenance kollekcióra nincs szabály a firestore.rules-ban,
+// így a kliens nem éri el, csak az Admin SDK.
+//
+// Félbeszakadt futás (hiba vagy időkorlát) után nincs jelző: a következő
+// futás elölről olvas, de már csak a még fotós órákat írja, így egy sem marad ki.
+// Újrafuttatás (például egy régi biztonsági mentés visszatöltése után): a
+// maintenance/classPhotoCleanup dokumentum törlése.
+//
+// A törlés az órák onUpdate triggerét (notifyWaitlistOnSpotFreed) is
+// elindítja, de az ilyen módosításra nem tesz semmit: a classChangeKind
+// 'none', és hely sem szabadult fel.
+
+// Legfeljebb a határidőig vár a műveletre. Ha addig nem végez, hibát dob: a
+// művelet a háttérben még befejeződhet, ami itt nem baj (a mezőtörlés ismételhető).
+function withCleanupDeadline(promise, deadlineAt, now) {
+  promise.catch(() => {}); // a határidő után érkező hiba ne legyen kezeletlen
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(Object.assign(new Error('class photo cleanup time limit reached'), { cleanupDeadline: true })),
+      Math.max(0, deadlineAt - now())
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// Visszaadja: 'already-done' (a jelző megvan), 'done' (most lett kész) vagy
+// 'paused' (időkorlát, a következő futás folytatja). Hibánál dob, a hívó naplóz.
+// progress: a hívó számlálói, hogy hiba után is látsszon, meddig jutott.
+async function cleanupClassInstructorPhotos({ deadlineAt, progress = { scanned: 0, cleaned: 0 }, now = Date.now }) {
+  if (now() >= deadlineAt) return 'paused';
+  try {
+    const markerRef = db.collection('maintenance').doc('classPhotoCleanup');
+    const marker = await withCleanupDeadline(markerRef.get(), deadlineAt, now);
+    if (marker.exists) return 'already-done';
+
+    let lastDoc = null;
+    for (;;) {
+      if (now() >= deadlineAt) return 'paused';
+      // select(): a találat csak az instructorPhoto mezőt hordozza, az óra többi adatát nem.
+      let query = db.collection('classes')
+        .select('instructorPhoto')
+        .orderBy(FieldPath.documentId())
+        .limit(CLASS_PHOTO_CLEANUP_PAGE_SIZE);
+      if (lastDoc) query = query.startAfter(lastDoc);
+      const page = await withCleanupDeadline(query.get(), deadlineAt, now);
+
+      // Csak az kerül a kötegbe, amin a mező ténylegesen létezik (üresen is).
+      const withPhoto = page.docs.filter((docSnap) => Object.hasOwn(docSnap.data() || {}, 'instructorPhoto'));
+      if (withPhoto.length) {
+        const batch = db.batch();
+        // update: csak ezt az egy mezőt érinti, és nem létező órát nem hoz létre.
+        withPhoto.forEach((docSnap) => batch.update(docSnap.ref, { instructorPhoto: FieldValue.delete() }));
+        await withCleanupDeadline(batch.commit(), deadlineAt, now);
+        progress.cleaned += withPhoto.length;
+      }
+      progress.scanned += page.docs.length;
+
+      if (page.docs.length < CLASS_PHOTO_CLEANUP_PAGE_SIZE) break;
+      lastDoc = page.docs[page.docs.length - 1];
+    }
+
+    // Idáig csak akkor jut, ha minden lap és minden köteg sikerült.
+    await withCleanupDeadline(markerRef.set({
+      doneAt:  FieldValue.serverTimestamp(),
+      cleaned: progress.cleaned,
+      scanned: progress.scanned
+    }), deadlineAt, now);
+    return 'done';
+  } catch (err) {
+    if (err?.cleanupDeadline) return 'paused';
+    throw err;
+  }
+}
+
+// Soha nem dob hibát: a levélküldést nem akaszthatja meg. Egy összefoglaló
+// sort naplóz (számokkal, személyes adat és fotó nélkül); ha a takarítás már
+// korábban kész lett, semmit.
+async function runClassPhotoCleanup(functionStartedAt = Date.now()) {
+  const progress = { scanned: 0, cleaned: 0 };
+  try {
+    const deadlineAt = Math.min(
+      Date.now() + CLASS_PHOTO_CLEANUP_BUDGET_MS,
+      functionStartedAt + CLASS_PHOTO_CLEANUP_LATEST_END_MS
+    );
+    const status = await cleanupClassInstructorPhotos({ deadlineAt, progress });
+    if (status === 'done') {
+      console.log(`Class photo cleanup finished: instructorPhoto removed from ${progress.cleaned} of ${progress.scanned} class(es), it will not run again`);
+    } else if (status === 'paused') {
+      console.warn(`Class photo cleanup paused at its time limit: instructorPhoto removed from ${progress.cleaned} of ${progress.scanned} class(es) read, continues on the next run`);
+    }
+    return status;
+  } catch (err) {
+    const reason = String(err?.message || err).slice(0, 200);
+    console.error(`Class photo cleanup failed after removing instructorPhoto from ${progress.cleaned} class(es), continues on the next run: ${reason}`);
+    return 'failed';
+  }
+}
+
 exports.sendBirthdayEmails = onSchedule(
   { schedule: 'every day 09:00', timeZone: 'Europe/Budapest', secrets: [RESEND_API_KEY], region: REGION },
   async () => {
-    const now         = new Date();
-    const monthDays   = birthdayMonthDaysFor(now);
-    const currentYear = budapestDateParts(now).year;
+    const startedAt = Date.now();
+    let birthdayFailed = false;
+    let birthdayError;
+    try {
+      await sendTodaysBirthdayEmails();
+    } catch (err) {
+      birthdayFailed = true;
+      birthdayError = err;
+    }
 
-    const snaps = await Promise.all(
-      monthDays.map(monthDay => db.collection('users').where('birthdayMonthDay', '==', monthDay).get())
-    );
-    const users = snaps.flatMap(snap => snap.docs.map(docSnap => ({ id: docSnap.id, ref: docSnap.ref, data: docSnap.data() })));
-    const recipients = selectBirthdayRecipients(users, currentYear);
+    // Egyszeri takarítás a levelek után, tőlük függetlenül (soha nem dob hibát).
+    await runClassPhotoCleanup(startedAt);
 
-    console.log(`Birthday check: ${users.length} users have birthday on ${monthDays.join(', ')}, ${recipients.length} to email`);
-
-    const results = await Promise.allSettled(
-      recipients.map(async ({ id, ref, data }) => {
-        await sendEmail({
-          apiKey:  RESEND_API_KEY.value(),
-          to:      data.email,
-          subject: 'Boldog születésnapot! 🎂 Ajándék vár rád a Balance Studióban',
-          html:    birthdayHtml({ userName: data.name })
-        });
-
-        await ref.update({ lastBirthdayEmailYear: currentYear });
-        console.log(`Birthday email sent to user ${id}`);
-      })
-    );
-
-    const errors = results.filter(r => r.status === 'rejected');
-    if (errors.length) console.error(`${errors.length} birthday email(s) failed`, errors.map(e => e.reason?.message));
+    // A születésnapi hiba ugyanúgy a function hibája marad, mint a takarítás előtt.
+    if (birthdayFailed) throw birthdayError;
   }
 );
