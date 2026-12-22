@@ -295,7 +295,9 @@ export async function logoutUser() {
 // nem lenne profil. strict: true (requireAdmin): a „nincs profil" (null) és a
 // „nem sikerült betölteni" (hiba) külön eset, és a válaszra tovább vár, mert
 // lassú hálózaton a profil 6 mp után is megjöhet. A hívó közben „Betöltés..."
-// üzenetet mutat, hiba után pedig újrapróbálja.
+// üzenetet mutat, hiba után pedig újrapróbálja. A Firestore hibáját változatlanul
+// (a code mezővel, például 'permission-denied') adja tovább, így a hívó el tudja
+// dönteni, érdemes-e magától újrapróbálni.
 const STRICT_PROFILE_TIMEOUT_MS = 30000;
 export async function getUserProfile(uid, { strict = false } = {}) {
   try {

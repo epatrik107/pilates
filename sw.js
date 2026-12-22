@@ -18,6 +18,7 @@ const STATIC_ASSETS = [
   'js/auth.js',
   'js/bookings.js',
   'js/classes.js',
+  'js/admin-class-store.js',
   'js/ui.js',
   'js/format.js',
   'js/schedule-state.js',

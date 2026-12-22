@@ -1,6 +1,6 @@
 import {
   collection, doc, addDoc, updateDoc, setDoc, writeBatch, deleteField,
-  getDocs, getDoc, query, where, orderBy, serverTimestamp
+  getDocs, getDoc, getDocFromServer, query, where, orderBy, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js';
 import { db } from './firebase-config.js';
 
@@ -73,9 +73,28 @@ export async function getClassTypes({ strict = false } = {}) {
   return DEFAULT_CLASS_TYPES.map(t => ({ ...t }));
 }
 
+// A teljes listát visszaíró admin mentések előtt: a kiszolgáló elérhető-e.
+// Offline a Firestore nem dob hibát a setDoc-ra, hanem sorba állítja az írást,
+// és csak a kapcsolat visszatértekor küldi el; addig a mentés ígérete függőben
+// marad. Az admin így se hibát nem látna, se azt, hogy a mentés késik, és egy
+// később, magától lefutó írás meglephetné. Ezért előbb egy kiszolgálói olvasás
+// (egy kis dokumentum, olcsó): ha nem sikerül, a mentés el sem indul, és a hívó
+// hibát kap. A kettő között megszakadó kapcsolatnál az írás a visszatéréskor megy ki.
+async function assertServerReachable(ref) {
+  try {
+    await getDocFromServer(ref);
+  } catch (err) {
+    const e = new Error('Nincs kapcsolat a kiszolgálóval, a mentés nem indult el.');
+    e.code = err?.code || 'unavailable';
+    throw e;
+  }
+}
+
 // ── Save class types to Firestore (admin) ────────────────────
 export async function saveClassTypes(types) {
-  await setDoc(doc(db, 'settings', 'classTypes'), { types });
+  const ref = doc(db, 'settings', 'classTypes');
+  await assertServerReachable(ref);
+  await setDoc(ref, { types });
 }
 
 // ── Create class (admin) ────────────────────────────────────
@@ -162,7 +181,10 @@ export async function getUpcomingClasses() {
     });
 }
 
-// ── Get all classes (admin) ─────────────────────────────────
+// ── Get all classes ─────────────────────────────────────────
+// Az új admin már nem használja (helyette a js/admin-class-store.js). Azért
+// marad, hogy egy régi, gyorsítótárból jövő admin.html az új classes.js-szel
+// se álljon le (a hiányzó export az egész modult megállítaná).
 export async function getAllClasses(includeArchived = false) {
   const q    = query(classesRef, orderBy('date', 'desc'), orderBy('startTime', 'desc'));
   const snap = await getDocs(q);
@@ -261,7 +283,9 @@ export async function getPricing({ strict = false } = {}) {
 }
 
 export async function savePricing(items) {
-  await setDoc(doc(db, 'settings', 'pricing'), { items });
+  const ref = doc(db, 'settings', 'pricing');
+  await assertServerReachable(ref);
+  await setDoc(ref, { items });
 }
 
 // ── Instagram tiles on the about page (stored in public settings) ──

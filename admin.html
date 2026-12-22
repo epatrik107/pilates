@@ -65,7 +65,7 @@
           </svg>
           Új óra
         </button>
-        <button type="button" id="open-clone-modal" class="btn btn-sage-outline d-inline-flex align-items-center gap-2">
+        <button type="button" id="open-clone-modal" class="btn btn-sage-outline d-inline-flex align-items-center gap-2" disabled>
           <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
           </svg>
@@ -112,11 +112,11 @@
         <div class="d-flex align-items-center gap-3">
           <img id="admin-photo-preview" src="img/szonja.png" class="instructor-avatar" width="64" height="64" style="width:64px;height:64px;min-width:64px;max-width:64px;min-height:64px;max-height:64px" alt="Profilkép">
           <div>
-            <label for="photo-upload" class="btn btn-sm btn-sage-outline d-inline-flex align-items-center gap-1 mb-1" style="cursor:pointer">
+            <label for="photo-upload" id="photo-upload-label" class="btn btn-sm btn-sage-outline d-inline-flex align-items-center gap-1 mb-1 disabled" aria-disabled="true" style="cursor:pointer">
               <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
               Kép feltöltése
             </label>
-            <input type="file" id="photo-upload" accept="image/*" class="hidden">
+            <input type="file" id="photo-upload" accept="image/*" class="hidden" disabled>
             <p class="small text-muted mb-0">Az órarendben és a Rólam oldalon is ez jelenik meg.</p>
           </div>
         </div>
@@ -281,6 +281,7 @@
         </div>
         <h2 id="cal-week-label" class="h6 font-display fw-semibold mb-0" style="color:var(--sage-700)"></h2>
       </div>
+      <div id="cal-refresh-bar"></div>
 
       <div class="admin-calendar-wrap">
         <div class="admin-calendar">
@@ -570,7 +571,8 @@
   <script type="module" src="js/site.js"></script>
   <script type="module">
     import { initNavbar, requireAdmin, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
-    import { createClass, updateClass, deleteClass, cancelClass, getAllClasses, getUpcomingClasses, getClassTypes, saveClassTypes, cloneWeekClasses, createRecurringClasses, saveInstructorPhoto, getInstructorPhoto, getPricing, savePricing, restoreClass, getInstagramTiles, saveInstagramTiles } from './js/classes.js';
+    import { createAdminClassStore, ADMIN_WINDOW_DAYS } from './js/admin-class-store.js';
+    import { createClass, updateClass, deleteClass, cancelClass, getUpcomingClasses, getClassTypes, saveClassTypes, cloneWeekClasses, createRecurringClasses, saveInstructorPhoto, getInstructorPhoto, getPricing, savePricing, restoreClass, getInstagramTiles, saveInstagramTiles } from './js/classes.js';
     import { getBookingsForClass, setAttendance, getAllBookings, cancelBooking, adminBookClass } from './js/bookings.js';
     import { getWaitlistForClass } from './js/waitlist.js';
     import { exportBookingsCSV, exportUsersCSV } from './js/export.js';
@@ -587,21 +589,51 @@
     let adminUser    = null;
     let adminProfile = null;
     let classTypes   = [];
-    let calClassesCache = null;
     let allUsersCache = null;
     let editingClass = null; // a szerkesztett óra mentés előtti állapota
+
+    // Az órák közös tárolója (AD10): az Órák listája, a Naptár és a Statisztika
+    // ebből olvas. Alapból csak az elmúlt ADMIN_WINDOW_DAYS nap és a jövő órái
+    // töltődnek le, a régebbiek kérésre.
+    const classStore = createAdminClassStore();
+
+    // Az órák és az óratípusok nyilvános adat: a lekérdezésük a jogosultság
+    // ellenőrzésével párhuzamosan indul, a kirajzolás viszont csak utána jön.
+    let classesPrefetch = classStore.loadWindow();
+    let typesPrefetch = getClassTypes({ strict: true });
+    classesPrefetch.catch(() => {});
+    typesPrefetch.catch(() => {});
+
+    const cloneBtn = document.getElementById('open-clone-modal');
+    const photoInput = document.getElementById('photo-upload');
+    const photoLabel = document.getElementById('photo-upload-label');
 
     requireAdmin(async (user, profile) => {
       adminUser    = user;
       adminProfile = profile;
+      // A hét másolása és a fotó feltöltése az admin fiókjával ír: csak az ellenőrzés után él.
+      cloneBtn.disabled = false;
+      photoInput.disabled = false;
+      photoLabel.classList.remove('disabled');
+      photoLabel.removeAttribute('aria-disabled');
       // A nagy fotóra nem várunk: lassú hálózaton ne tartsa fel az óratípusokat és az órákat.
       getInstructorPhoto().then((photo) => {
         if (!photo) return;
         document.getElementById('admin-photo-preview').src = photo;
         adminProfile.photoURL = photo;
       }).catch(() => {});
-      await loadClassTypes();
-      loadAdminClasses();
+      // Ha az előre indított lekérdezés nem sikerült (például offline indult az
+      // oldal, és a hálózat azóta visszajött), most frissen kérjük le.
+      // Egy régi (gyorsítótárból jövő) ui.js a visszahívást többször is
+      // meghívhatja: ilyenkor az előre indított lekérdezés már elfogyott.
+      const prefetched = typesPrefetch
+        ? typesPrefetch.catch(() => getClassTypes({ strict: true }))
+        : getClassTypes({ strict: true });
+      typesPrefetch = null;
+      await loadClassTypes(prefetched);
+      const windowPrefetch = classesPrefetch;
+      classesPrefetch = null;
+      loadAdminClasses({ prefetched: windowPrefetch ? windowPrefetch.catch(() => classStore.loadWindow()) : null });
     });
 
     // ── DOM elements ─────────────────────────────────────────
@@ -711,6 +743,7 @@
 
       try {
         const id = editClassId.value;
+        let createdIds = null; // új óráknál az id-k (a régi napokra eső órák frissítéséhez)
         if (id) {
           // Áthelyezésnél a foglalók e-mailt kapnak: előbb megerősítés.
           if (!await confirmMoveIfNeeded(editingClass, data)) return;
@@ -720,13 +753,19 @@
         } else if (recurringCheck.checked) {
           const weeks = parseInt(document.getElementById('class-weeks').value) || 4;
           const refs = await createRecurringClasses(data, weeks);
+          createdIds = Array.isArray(refs) ? refs : [];
           showToast(`${refs.length} ismétlődő óra létrehozva!`, 'success');
         } else {
-          await createClass(data);
+          const ref = await createClass(data);
+          createdIds = [ref?.id];
           showToast('Új óra sikeresen létrehozva!', 'success');
         }
         closeModal();
-        loadAdminClasses();
+        if (createdIds) {
+          const weeks = Math.max(1, createdIds.length);
+          reloadAfterCreate(createdIds, Array.from({ length: weeks }, (_, i) => plusDays(data.date, i * 7)));
+        }
+        else reloadAfterClassChange(editingClass, data.date);
       } catch (err) {
         showToast('Hiba: ' + err.message, 'error');
       } finally {
@@ -865,19 +904,130 @@
     }
 
     // ── Load classes ─────────────────────────────────────
-    async function loadAdminClasses() {
-      showLoading(classesContainer);
-      calClassesCache = null;
+    // A lista állapota: 'loading' | 'loaded' | 'failed'. Hibánál „Újrapróbálom"
+    // gomb jelenik meg, és a hálózat visszatérésekor magától is újratölt.
+    // Mentés után csak az ablak (az elmúlt napok és a jövő) töltődik újra.
+    let classesState = 'loading';
+    let classesGen = 0;
+
+    async function loadAdminClasses({ prefetched = null } = {}) {
+      const my = ++classesGen;
+      classesState = 'loading';
+      // Újratöltéskor a meglévő lista látszik tovább, nem ugrik el a görgetés.
+      if (!classStore.hasWindow()) showLoading(classesContainer);
       try {
-        const classes = await getAllClasses(true);
-        renderAdminClasses(classes);
+        await (prefetched || classStore.loadWindow());
       } catch (err) {
+        if (my !== classesGen) return;
+        console.warn('Órák betöltése:', err);
+        classesState = 'failed';
+        // Mentés utáni sikertelen frissítés: a meglévő lista és naptár marad,
+        // fölöttük egy kis sáv jelzi, hogy nem frissek.
+        if (classStore.hasWindow()) {
+          renderAdminClasses();
+          updateCalendarBar();
+          if (calendarVisible()) renderCalendar();
+          restoreBarFocus();
+          return;
+        }
         classesContainer.innerHTML = `
-          <div class="text-center py-5 text-danger">
-            <p class="fw-medium mb-1">Hiba az órák betöltése során</p>
-            <p class="small text-danger mb-0">${escapeHtml(err.message)}</p>
+          <div class="text-center py-5 px-3" role="alert">
+            <p class="fw-medium text-danger mb-1">Az órákat nem sikerült betölteni.</p>
+            <p class="small text-muted mb-3">Ellenőrizd az internetkapcsolatot. Ha visszajön a hálózat, az oldal magától is újrapróbálja.</p>
+            <button type="button" id="reload-classes" class="btn btn-sage-outline btn-tap px-4">Újrapróbálom</button>
           </div>`;
+        document.getElementById('reload-classes').addEventListener('click', () => loadAdminClasses());
+        return;
       }
+      if (my !== classesGen) return;
+      classesState = 'loaded';
+      renderAdminClasses();
+      updateCalendarBar();
+      // A nyitott naptár is az új adatot mutassa (az ablakon belül nem kérdez újra).
+      if (calendarVisible()) renderCalendar();
+      restoreBarFocus();
+    }
+
+    function calendarVisible() {
+      return !document.getElementById('calendar-tab').classList.contains('hidden');
+    }
+
+    // Ha egy régi napra eső óra mentés utáni frissítése nem sikerül (például
+    // elment a térerő), a store a napot újra lekérendőnek jelöli, mi pedig szólunk.
+    const OLD_REFRESH_FAILED_CHANGE = 'A mentés sikerült, de a lista nem frissült, ezért lehet, hogy még a régi állapotot látod. Töltsd újra az oldalt, ha visszajött a térerő.';
+    const OLD_REFRESH_FAILED_CREATE = 'A mentés sikerült, de a lista nem frissült, ezért lehet, hogy az új óra még nem látszik. Ne hozd létre újra az órát: töltsd újra az oldalt, ha visszajött a térerő.';
+
+    // Egy óra módosítása után: az ablak újratöltése, és ha az óra az ablaknál
+    // régebbi napra esik (vagy esett), a tárolt példánya is frissül.
+    async function reloadAfterClassChange(cls, newDate = '') {
+      if (cls?.id && (classStore.isOld(cls.date) || classStore.isOld(newDate))) {
+        if (!await classStore.refreshOne(cls.id, [cls.date, newDate].filter(Boolean))) showToast(OLD_REFRESH_FAILED_CHANGE, 'warning', 10000);
+      }
+      loadAdminClasses();
+    }
+
+    // Új órák után (egy, ismétlődő vagy másolt hét): ha bármelyik az ablaknál
+    // régebbi napra esik, az új órák bekerülnek a már betöltött régi napok
+    // közé is (a Naptár régi hete, „Korábbi órák"). Különben ott nem
+    // látszanának, és Szonja újra létrehozná őket. dates: az új órák összes napja.
+    async function reloadAfterCreate(ids, dates) {
+      if (dates.some(d => classStore.isOld(d))) {
+        const ok = await Promise.all(ids.filter(Boolean).map(id => classStore.refreshOne(id, dates)));
+        if (ok.includes(false)) showToast(OLD_REFRESH_FAILED_CREATE, 'warning', 10000);
+      }
+      loadAdminClasses();
+    }
+
+    const plusDays = (ymdStr, n) => { const d = new Date(ymdStr + 'T12:00:00'); d.setDate(d.getDate() + n); return localYMD(d); };
+
+    // A lista újrarajzolása (adatletöltés nélkül), ha már van mit mutatni.
+    function rerenderClasses() {
+      if (adminUser && classStore.hasWindow()) renderAdminClasses();
+    }
+
+    // Sikertelen frissítés jelzése a lista és a naptár fölött. role="status":
+    // a képernyőolvasó nem olvassa fel minden újrarajzoláskor riasztásként.
+    // Az „Újrapróbálom" a próba idejére letiltódik („Betöltés..."), és az
+    // újrarajzolás után a fókusz visszakerül oda, ahol volt.
+    let barRetrying = false;  // a sáv gombjával indított újratöltés fut
+    let barFocusId = null;    // ennek a gombnak volt a fókusza a kattintáskor
+    function refreshFailedBarHtml(id = 'reload-classes', text = 'Nem sikerült frissíteni a listát.') {
+      const busy = classesState === 'loading' && barRetrying;
+      if (classesState !== 'failed' && !busy) return '';
+      return `
+        <div class="alert alert-sage d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
+          <p class="small mb-0">${text}</p>
+          <button type="button" id="${id}" class="reload-classes-btn btn btn-sage-outline btn-tap px-4"${busy ? ' disabled' : ''}>${busy ? 'Betöltés...' : 'Újrapróbálom'}</button>
+        </div>`;
+    }
+
+    function bindReloadClasses(root = classesContainer) {
+      root.querySelectorAll('.reload-classes-btn').forEach((btn) => btn.addEventListener('click', () => {
+        barFocusId = btn.id;
+        barRetrying = true;
+        document.querySelectorAll('.reload-classes-btn').forEach((b) => { b.disabled = true; b.textContent = 'Betöltés...'; });
+        loadAdminClasses().finally(() => { barRetrying = false; });
+      }));
+    }
+
+    function updateCalendarBar() {
+      const box = document.getElementById('cal-refresh-bar');
+      const hadFocus = document.activeElement?.id === 'cal-reload-classes';
+      box.innerHTML = refreshFailedBarHtml('cal-reload-classes', 'Nem sikerült frissíteni a naptárt.');
+      bindReloadClasses(box);
+      if (hadFocus) document.getElementById('cal-reload-classes')?.focus({ preventScroll: true });
+    }
+
+    // A sáv gombjával indított újratöltés után: a fókusz a gombra kerül vissza,
+    // ha a sáv megmaradt; ha eltűnt (sikerült), a lista vagy a naptár címére.
+    function restoreBarFocus() {
+      if (!barFocusId) return;
+      const id = barFocusId;
+      barFocusId = null;
+      const target = document.getElementById(id) || (id === 'cal-reload-classes' ? document.getElementById('cal-week-label') : classesContainer);
+      if (!target) return;
+      if (target.tagName !== 'BUTTON' && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
     }
 
     function getMonday(dateStr) {
@@ -907,16 +1057,61 @@
       return weeks;
     }
 
-    function renderAdminClasses(classes) {
+    // A „Korábbiak betöltése" doboz a „Korábbi órák" rész alján, amíg a régebbi órák nincsenek betöltve.
+    function olderClassesBoxHtml() {
+      if (classStore.olderLoaded()) return '';
+      return `
+        <div class="admin-older-box mb-3">
+          <p class="small text-muted mb-2">A ${ADMIN_WINDOW_DAYS} napnál régebbi órák csak kérésre töltődnek be, így gyorsabb az oldal.</p>
+          <button type="button" id="load-older-classes" class="btn btn-sage-outline btn-tap px-4">Korábbiak betöltése</button>
+          <p id="load-older-error" class="small text-danger mt-2 mb-0" role="alert" hidden>A korábbi órákat nem sikerült betölteni. Próbáld újra!</p>
+        </div>`;
+    }
+
+    function bindOlderButton() {
+      const btn = document.getElementById('load-older-classes');
+      if (btn) btn.addEventListener('click', () => loadOlderClasses(btn));
+    }
+
+    async function loadOlderClasses(btn) {
+      const errorEl = document.getElementById('load-older-error');
+      btn.disabled = true;
+      btn.textContent = 'Betöltés...';
+      if (errorEl) errorEl.hidden = true;
+      try {
+        await classStore.loadOlder();
+      } catch (err) {
+        console.warn('Korábbi órák betöltése:', err);
+        btn.disabled = false;
+        btn.textContent = 'Korábbiak betöltése';
+        if (errorEl) errorEl.hidden = false;
+        return;
+      }
+      rerenderClasses();
+    }
+
+    function renderAdminClasses() {
+      const classes = classStore.list();
+      const barHadFocus = document.activeElement?.id === 'reload-classes';
+      // Újrarajzoláskor a „Korábbi órák" rész nyitva marad, ha nyitva volt.
+      const pastOpen = !!classesContainer.querySelector('details.admin-past-classes')?.open;
       if (classes.length === 0) {
-        classesContainer.innerHTML = `
+        classesContainer.innerHTML = `${refreshFailedBarHtml()}
           <div class="text-center text-muted py-5 px-3">
             <svg class="text-sage mb-3 opacity-50" width="48" height="48" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
             <p class="fw-medium text-secondary mb-1">Még nincsenek meghirdetett órák</p>
             <p class="small text-muted mb-0">Kattints az „Új óra meghirdetése" gombra</p>
-          </div>`;
+          </div>
+          ${classStore.olderLoaded() ? '' : `
+          <details class="admin-past-classes mb-3"${pastOpen ? ' open' : ''}>
+            <summary class="h5 font-display fw-semibold text-muted mb-3 user-select-none" style="cursor:pointer">Korábbi órák</summary>
+            ${olderClassesBoxHtml()}
+          </details>`}`;
+        bindOlderButton();
+        bindReloadClasses();
+        if (barHadFocus) document.getElementById('reload-classes')?.focus({ preventScroll: true });
         return;
       }
 
@@ -924,7 +1119,7 @@
       const upcoming = classes.filter(c => c.date >= today);
       const past     = classes.filter(c => c.date <  today);
 
-      let html = '';
+      let html = refreshFailedBarHtml();
 
       if (upcoming.length > 0) {
         html += `<h2 class="h5 font-display fw-semibold mb-3" style="color:var(--sage-800)">Közelgő órák</h2>`;
@@ -947,11 +1142,11 @@
         }
       }
 
-      if (past.length > 0) {
+      if (past.length > 0 || !classStore.olderLoaded()) {
         html += `
-          <details class="mb-3">
+          <details class="admin-past-classes mb-3"${pastOpen ? ' open' : ''}>
             <summary class="h5 font-display fw-semibold text-muted mb-3 user-select-none" style="cursor:pointer">
-              Korábbi órák (${past.length})
+              Korábbi órák${past.length ? ` (${past.length})` : ''}
             </summary>
             <div class="opacity-75">`;
         const pastWeeks = groupByWeek(past);
@@ -971,10 +1166,13 @@
           }
           html += `</div></div>`;
         }
-        html += `</details>`;
+        html += `</div>${olderClassesBoxHtml()}</details>`;
       }
 
       classesContainer.innerHTML = html;
+      bindOlderButton();
+      bindReloadClasses();
+      if (barHadFocus) document.getElementById('reload-classes')?.focus({ preventScroll: true });
 
       // Bind events
       classesContainer.querySelectorAll('.edit-btn').forEach(btn => {
@@ -990,7 +1188,7 @@
           if (!cls) return;
           btn.disabled = true;
           try {
-            if (await confirmAndCancelClass(cls)) loadAdminClasses();
+            if (await confirmAndCancelClass(cls)) reloadAfterClassChange(cls);
           } catch (err) {
             showToast('Hiba az óra lemondása során: ' + err.message, 'error');
           } finally {
@@ -1005,7 +1203,7 @@
           if (!cls) return;
           btn.disabled = true;
           try {
-            if (await restoreClassIfAllowed(cls)) loadAdminClasses();
+            if (await restoreClassIfAllowed(cls)) reloadAfterClassChange(cls);
           } catch (err) {
             showToast('Hiba a visszaállítás során.', 'error');
           } finally {
@@ -1129,8 +1327,7 @@
           try {
             if (await confirmAndCancelClass(cls)) {
               participantsModal.classList.add('hidden');
-              calClassesCache = null;
-              loadAdminClasses();
+              reloadAfterClassChange(cls);
             }
           } catch (err) {
             showToast('Hiba az óra lemondása során: ' + err.message, 'error');
@@ -1304,7 +1501,7 @@
               showToast(`${btn.dataset.name} eltávolítva.`, 'info');
               allBookingsCache = null;
               await showParticipants(cls);
-              loadAdminClasses();
+              reloadAfterClassChange(cls);
             } catch (err) { showToast('Hiba az eltávolítás során: ' + err.message, 'error'); btn.disabled = false; }
           });
         });
@@ -1335,7 +1532,7 @@
                   showToast(`${targetUser.name} sikeresen bejelentkezve!`, 'success');
                   allBookingsCache = null;
                   await showParticipants(cls);
-                  loadAdminClasses();
+                  reloadAfterClassChange(cls);
                 } catch (err) {
                   showToast('Hiba: ' + err.message, 'error');
                   bookBtn.disabled = false; bookBtn.textContent = 'Foglalás';
@@ -1368,37 +1565,99 @@
         </div>`;
     }
 
-    let classTypesLoaded = false;
+    // A kártyák állapota: 'loading' | 'loaded' | 'failed'. A hálózat
+    // visszatérésekor csak a 'failed' kártyák töltődnek újra: a betöltött
+    // kártyát nem töltjük újra, mert a szerkesztés alatti adat elveszne.
+    let typesState = 'loading';
+    let classTypesLoaded = false;   // typesState === 'loaded'
+    let typesBusy = false;          // mentés folyamatban: a gombok tiltva
     const toggleTypesBtn = document.getElementById('toggle-types');
     toggleTypesBtn.disabled = true;
+    typesBadges.innerHTML = '<span class="text-muted small">Betöltés...</span>';
 
-    async function loadClassTypes() {
+    // prefetched: a jogosultság ellenőrzésével párhuzamosan indított lekérdezés.
+    async function loadClassTypes(prefetched = null) {
+      typesState = 'loading';
       classTypesLoaded = false;
       toggleTypesBtn.disabled = true;
       typesEditor.classList.add('hidden');
       editingTypeIndex = -1;
       typesBadges.innerHTML = '<span class="text-muted small">Betöltés...</span>';
       try {
-        classTypes = await getClassTypes({ strict: true });
+        classTypes = await (prefetched || getClassTypes({ strict: true }));
       } catch (err) {
         console.warn('Óratípusok betöltése:', err);
+        typesState = 'failed';
         classTypes = [];
         populateTypeSelect();
         typesBadges.innerHTML = loadFailedHtml('Az óratípusokat nem sikerült betölteni, ezért a szerkesztést letiltottam: így a mentés nem írhatja felül a meglévő típusokat. Ellenőrizd az internetkapcsolatot, és töltsd újra.', 'reload-types');
-        document.getElementById('reload-types').addEventListener('click', async () => {
-          await loadClassTypes();
-          if (classTypesLoaded) loadAdminClasses(); // az órák sorai a típus színével és nevével
-        });
+        document.getElementById('reload-types').addEventListener('click', reloadClassTypes);
         return;
       }
+      typesState = 'loaded';
       classTypesLoaded = true;
       toggleTypesBtn.disabled = false;
       renderTypesBadges();
       populateTypeSelect();
     }
 
-    toggleTypesBtn.addEventListener('click', () => {
+    // Újratöltés (gomb vagy visszatérő hálózat): siker után az órák listája is
+    // újratöltődik, hogy a sorok a típus színével és nevével jelenjenek meg.
+    async function reloadClassTypes() {
+      await loadClassTypes();
       if (!classTypesLoaded) return;
+      // A betöltött listát elég újrarajzolni; letölteni csak akkor kell, ha még nincs meg.
+      if (classesState === 'loaded') renderAdminClasses();
+      else if (classesState === 'failed') loadAdminClasses(); // 'loading': már fut egy lekérdezés
+    }
+
+    // Ha a kapcsolat az ellenőrző olvasás és az írás között szakad meg, a
+    // Firestore az írást sorba állítja, és csak a kapcsolat visszatértekor küldi
+    // el: addig a mentés függőben van, a gombok tiltva. 10 mp után ezt kiírjuk,
+    // és a mentés végén levesszük (ne maradjon kint a „mentve" üzenet mellett).
+    // Egy régi ui.js showToast-ja nem adja vissza az elemet: ezért a ?.
+    const SAVE_STALL_MS = 10000;
+    function startStallNotice() {
+      const stall = { toast: null };
+      stall.timer = setTimeout(() => {
+        stall.toast = showToast('A mentés a kapcsolat visszatérésére vár, ne zárd be az oldalt.', 'warning', 30000);
+      }, SAVE_STALL_MS);
+      return stall;
+    }
+    function stopStallNotice(stall) {
+      clearTimeout(stall.timer);
+      stall.toast?.remove?.();
+    }
+
+    // Mentés: a lista másolatát írja ki, és csak siker után cseréli le a helyi
+    // listát. Hibánál a lista változatlan marad. true: sikerült.
+    async function commitClassTypes(next) {
+      if (typesBusy || !classTypesLoaded) return false;
+      setTypesBusy(true);
+      const stall = startStallNotice();
+      try {
+        await saveClassTypes(next);
+        classTypes = next;
+        return true;
+      } catch (err) {
+        console.warn('Óratípusok mentése:', err);
+        showToast('A típust nem sikerült menteni, a lista változatlan. Próbáld újra!', 'error', 7000);
+        return false;
+      } finally {
+        stopStallNotice(stall);
+        setTypesBusy(false);
+      }
+    }
+
+    function setTypesBusy(on) {
+      typesBusy = on;
+      toggleTypesBtn.disabled = on || !classTypesLoaded;
+      typesList.querySelectorAll('button').forEach(b => { b.disabled = on; });
+      addTypeForm.querySelectorAll('button').forEach(b => { b.disabled = on; });
+    }
+
+    toggleTypesBtn.addEventListener('click', () => {
+      if (!classTypesLoaded || typesBusy) return;
       typesEditor.classList.toggle('hidden');
       editingTypeIndex = -1;
       renderTypesEditor();
@@ -1431,7 +1690,7 @@
           </div>
           <div>
             <label class="form-label small mb-1" for="te-capacity">Alap létszám</label>
-            <input type="number" inputmode="numeric" id="te-capacity" name="defaultCapacity" class="form-control" value="${parseInt(t.defaultCapacity) || 10}" min="1" max="60" style="width:5rem" />
+            <input type="number" inputmode="numeric" id="te-capacity" name="defaultCapacity" class="form-control" value="${parseInt(t.defaultCapacity) || 8}" min="1" max="60" style="width:5rem" />
           </div>
           <div class="d-flex gap-2 ms-auto">
             <button type="button" class="type-cancel-btn btn btn-sm btn-sage-outline">Mégse</button>
@@ -1449,7 +1708,7 @@
         <div class="d-flex align-items-center gap-2 mb-2">
           <span class="badge" style="background:${t.bgColor};color:${t.textColor}">${escapeHtml(t.label)}</span>
           <code class="small text-muted">${escapeHtml(t.value)}</code>
-          <span class="small text-muted">(${t.defaultCapacity || 10} fő)</span>
+          <span class="small text-muted">(${t.defaultCapacity || 8} fő)</span>
           <button type="button" class="edit-type-btn btn btn-sm btn-link p-0 ms-auto" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="Szerkesztés">${TYPE_PENCIL_ICON}</button>
           <button type="button" class="remove-type-btn btn btn-sm btn-link text-danger p-0" data-index="${i}" title="Törlés">
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1461,17 +1720,18 @@
 
       typesList.querySelectorAll('.remove-type-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
-          if (!classTypesLoaded) return;
+          if (!classTypesLoaded || typesBusy) return;
           const idx = parseInt(btn.dataset.index);
           const removed = classTypes[idx];
+          if (!removed) return;
           if (!await showConfirm(`Biztosan törölni szeretnéd a(z) „${removed.label}" típust?`)) return;
-          editingTypeIndex = -1;
-          classTypes.splice(idx, 1);
-          await saveClassTypes(classTypes);
+          if (typesBusy || classTypes[idx] !== removed) return; // közben változott a lista
+          const ok = await commitClassTypes(classTypes.filter((_, i) => i !== idx));
+          if (ok) editingTypeIndex = -1;
           renderTypesBadges();
           renderTypesEditor();
           populateTypeSelect();
-          showToast(`„${removed.label}" típus törölve.`, 'info');
+          if (ok) showToast(`„${removed.label}" típus törölve.`, 'info');
         });
       });
 
@@ -1497,29 +1757,25 @@
           const label = field('label').value.trim();
           if (!label) { showToast('Add meg a nevet!', 'error'); return; }
 
+          if (typesBusy) return;
           const previous = classTypes[idx];
-          classTypes[idx] = {
+          if (!previous) return;
+          const next = classTypes.map((t, i) => i !== idx ? t : {
             ...previous,                      // a value (azonosító) változatlan marad
             label,
             bgColor:         safeColor(field('bgColor').value, previous.bgColor),
             textColor:       safeColor(field('textColor').value, previous.textColor),
-            defaultCapacity: parseInt(field('defaultCapacity').value) || previous.defaultCapacity || 10
-          };
-          const saveBtn = typeForm.querySelector('[type="submit"]');
-          saveBtn.disabled = true;
-          try {
-            await saveClassTypes(classTypes);
-            editingTypeIndex = -1;
-            renderTypesBadges();
-            renderTypesEditor();
-            populateTypeSelect();
-            loadAdminClasses();
-            showToast(`„${label}" típus mentve.`, 'success');
-          } catch (err) {
-            classTypes[idx] = previous;
-            saveBtn.disabled = false;
-            showToast('Mentés sikertelen: ' + err.message, 'error');
-          }
+            defaultCapacity: parseInt(field('defaultCapacity').value) || previous.defaultCapacity || 8
+          });
+          // Hibánál az űrlap nyitva marad a beírt értékekkel, a lista változatlan.
+          if (!await commitClassTypes(next)) return;
+          editingTypeIndex = -1;
+          renderTypesBadges();
+          renderTypesEditor();
+          populateTypeSelect();
+          // A típus neve és színe az órák soraiban: elég újrarajzolni, nem kell újra letölteni.
+          rerenderClasses();
+          showToast(`„${label}" típus mentve.`, 'success');
         });
       }
     }
@@ -1534,7 +1790,7 @@
 
     addTypeForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!classTypesLoaded) return;
+      if (!classTypesLoaded || typesBusy) return;
       const label   = document.getElementById('new-type-label').value.trim();
       const value   = slugify(label);
       const bgColor = document.getElementById('new-type-bg').value;
@@ -1546,12 +1802,16 @@
         return;
       }
 
-      classTypes.push({ value, label, bgColor, textColor, defaultCapacity: parseInt(document.getElementById('new-type-capacity').value) || 10 });
-      await saveClassTypes(classTypes);
+      const added = { value, label, bgColor, textColor, defaultCapacity: parseInt(document.getElementById('new-type-capacity').value) || 8 };
+      // Hibánál a beírt adat az űrlapon marad, a lista változatlan.
+      if (!await commitClassTypes([...classTypes, added])) {
+        renderTypesEditor();
+        return;
+      }
       addTypeForm.reset();
       document.getElementById('new-type-bg').value = '#e6edde';
       document.getElementById('new-type-text').value = '#425634';
-      document.getElementById('new-type-capacity').value = '10';
+      document.getElementById('new-type-capacity').value = '8'; // az űrlap alapértéke
       renderTypesBadges();
       renderTypesEditor();
       populateTypeSelect();
@@ -1590,7 +1850,8 @@
 
     // ── Clone week modal ────────────────────────────────
     const cloneModal = document.getElementById('clone-modal');
-    document.getElementById('open-clone-modal').addEventListener('click', () => {
+    cloneBtn.addEventListener('click', () => {
+      if (!adminUser) return; // a jogosultság ellenőrzéséig tiltva
       const d = new Date();
       d.setDate(d.getDate() - d.getDay() - 6);
       document.getElementById('clone-source-date').value = localYMD(d);
@@ -1600,6 +1861,7 @@
     cloneModal.addEventListener('click', (e) => { if (e.target === cloneModal) cloneModal.classList.add('hidden'); });
 
     document.getElementById('clone-confirm').addEventListener('click', async () => {
+      if (!adminUser) return;
       const sourceDate = document.getElementById('clone-source-date').value;
       if (!sourceDate) { showToast('Válassz dátumot!', 'error'); return; }
       const btn = document.getElementById('clone-confirm');
@@ -1608,7 +1870,8 @@
         const refs = await cloneWeekClasses(sourceDate, adminUser.uid, adminProfile.name || 'Edző');
         showToast(`${refs.length} óra sikeresen lemásolva a következő hétre!`, 'success');
         cloneModal.classList.add('hidden');
-        loadAdminClasses();
+        // A másolatok a forráshét utáni hét napjaira kerülnek: ha ezek régi napok, frissítjük őket.
+        reloadAfterCreate(Array.isArray(refs) ? refs : [], Array.from({ length: 7 }, (_, i) => plusDays(sourceDate, 7 + i)));
       } catch (err) {
         showToast('Hiba: ' + err.message, 'error');
       } finally {
@@ -1651,10 +1914,14 @@
     const pricingEditor   = document.getElementById('pricing-editor');
     const pricingItemsList = document.getElementById('pricing-items-list');
 
-    let pricingLoaded = false;
+    let pricingState = 'loading';   // 'loading' | 'loaded' | 'failed'
+    let pricingLoaded = false;      // pricingState === 'loaded'
+    let pricingBusy = false;        // mentés folyamatban: a gombok tiltva
     const togglePricingBtn = document.getElementById('toggle-pricing');
+    const addPricingForm = document.getElementById('add-pricing-form');
 
     async function loadPricing() {
+      pricingState = 'loading';
       pricingLoaded = false;
       togglePricingBtn.disabled = true;
       pricingEditor.classList.add('hidden');
@@ -1664,18 +1931,47 @@
         pricingItems = await getPricing({ strict: true });
       } catch (err) {
         console.warn('Árlista betöltése:', err);
+        pricingState = 'failed';
         pricingItems = [];
         pricingPreview.innerHTML = loadFailedHtml('Az árlistát nem sikerült betölteni, ezért a szerkesztést letiltottam: így a mentés nem írhatja felül a meglévő árakat. Ellenőrizd az internetkapcsolatot, és töltsd újra.', 'reload-pricing');
         document.getElementById('reload-pricing').addEventListener('click', loadPricing);
         return;
       }
+      pricingState = 'loaded';
       pricingLoaded = true;
       togglePricingBtn.disabled = false;
       renderPricingPreview();
     }
 
+    // Mentés: a lista másolatát írja ki, és csak siker után cseréli le a helyi
+    // listát. Hibánál a lista változatlan marad. true: sikerült.
+    async function commitPricing(next) {
+      if (pricingBusy || !pricingLoaded) return false;
+      setPricingBusy(true);
+      const stall = startStallNotice();
+      try {
+        await savePricing(next);
+        pricingItems = next;
+        return true;
+      } catch (err) {
+        console.warn('Árlista mentése:', err);
+        showToast('Az árlistát nem sikerült menteni, a lista változatlan. Próbáld újra!', 'error', 7000);
+        return false;
+      } finally {
+        stopStallNotice(stall);
+        setPricingBusy(false);
+      }
+    }
+
+    function setPricingBusy(on) {
+      pricingBusy = on;
+      togglePricingBtn.disabled = on || !pricingLoaded;
+      pricingItemsList.querySelectorAll('button').forEach(b => { b.disabled = on; });
+      addPricingForm.querySelectorAll('button').forEach(b => { b.disabled = on; });
+    }
+
     togglePricingBtn.addEventListener('click', () => {
-      if (!pricingLoaded) return;
+      if (!pricingLoaded || pricingBusy) return;
       pricingEditor.classList.toggle('hidden');
       editingPricingIndex = -1;
       if (!pricingEditor.classList.contains('hidden')) renderPricingEditor();
@@ -1755,29 +2051,30 @@
 
       pricingItemsList.querySelectorAll('.pricing-del-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
-          if (!pricingLoaded) return;
+          if (!pricingLoaded || pricingBusy) return;
           const idx = parseInt(btn.dataset.index);
           const removed = pricingItems[idx];
+          if (!removed) return;
           if (!await showConfirm(`Biztosan törölni szeretnéd: „${removed.title}"?`)) return;
-          editingPricingIndex = -1;
-          pricingItems.splice(idx, 1);
-          await savePricing(pricingItems);
+          if (pricingBusy || pricingItems[idx] !== removed) return; // közben változott a lista
+          const ok = await commitPricing(pricingItems.filter((_, i) => i !== idx));
+          if (ok) editingPricingIndex = -1;
           renderPricingPreview();
           renderPricingEditor();
-          showToast('Tétel törölve.', 'info');
+          if (ok) showToast('Tétel törölve.', 'info');
         });
       });
 
       pricingItemsList.querySelectorAll('.pricing-move-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
-          if (!pricingLoaded) return;
+          if (!pricingLoaded || pricingBusy) return;
           const idx = parseInt(btn.dataset.index);
           const dir = parseInt(btn.dataset.dir);
           const target = idx + dir;
           if (target < 0 || target >= pricingItems.length) return;
-          editingPricingIndex = -1;
-          [pricingItems[idx], pricingItems[target]] = [pricingItems[target], pricingItems[idx]];
-          await savePricing(pricingItems);
+          const next = [...pricingItems];
+          [next[idx], next[target]] = [next[target], next[idx]];
+          if (await commitPricing(next)) editingPricingIndex = -1;
           renderPricingPreview();
           renderPricingEditor();
         });
@@ -1799,7 +2096,7 @@
         });
         editForm.addEventListener('submit', async (e) => {
           e.preventDefault();
-          if (!pricingLoaded) return;
+          if (!pricingLoaded || pricingBusy) return;
           const idx = parseInt(editForm.dataset.index);
           const field = (name) => editForm.elements.namedItem(name);
           const title = field('title').value.trim();
@@ -1807,34 +2104,28 @@
           if (!title || !price) { showToast('Név és ár megadása kötelező!', 'error'); return; }
 
           const previous = pricingItems[idx];
-          pricingItems[idx] = {
+          if (!previous) return;
+          const next = pricingItems.map((item, i) => i !== idx ? item : {
             ...previous,
             title,
             price,
             unit:        field('unit').value.trim(),
             description: field('description').value.trim(),
             highlighted: field('highlighted').checked
-          };
-          const saveBtn = editForm.querySelector('[type="submit"]');
-          saveBtn.disabled = true;
-          try {
-            await savePricing(pricingItems);
-            editingPricingIndex = -1;
-            renderPricingPreview();
-            renderPricingEditor();
-            showToast(`„${title}" mentve.`, 'success');
-          } catch (err) {
-            pricingItems[idx] = previous;
-            saveBtn.disabled = false;
-            showToast('Mentés sikertelen: ' + err.message, 'error');
-          }
+          });
+          // Hibánál az űrlap nyitva marad a beírt értékekkel, a lista változatlan.
+          if (!await commitPricing(next)) return;
+          editingPricingIndex = -1;
+          renderPricingPreview();
+          renderPricingEditor();
+          showToast(`„${title}" mentve.`, 'success');
         });
       }
     }
 
-    document.getElementById('add-pricing-form').addEventListener('submit', async (e) => {
+    addPricingForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!pricingLoaded) return;
+      if (!pricingLoaded || pricingBusy) return;
       const title       = document.getElementById('pricing-new-title').value.trim();
       const price       = document.getElementById('pricing-new-price').value.trim();
       const unit        = document.getElementById('pricing-new-unit').value.trim();
@@ -1843,9 +2134,12 @@
 
       if (!title || !price) { showToast('Név és ár megadása kötelező!', 'error'); return; }
 
-      pricingItems.push({ title, price, unit, description, highlighted });
-      await savePricing(pricingItems);
-      document.getElementById('add-pricing-form').reset();
+      // Hibánál a beírt adat az űrlapon marad, a lista változatlan.
+      if (!await commitPricing([...pricingItems, { title, price, unit, description, highlighted }])) {
+        renderPricingEditor();
+        return;
+      }
+      addPricingForm.reset();
       renderPricingPreview();
       renderPricingEditor();
       showToast(`„${title}" hozzáadva az árlistához!`, 'success');
@@ -1858,7 +2152,8 @@
     const IG_MAX_IMAGE_CHARS = 140000;   // ~100 KB a kép, így 6 csempe is bőven belefér egy dokumentumba
     const IG_MAX_DOC_CHARS   = 950000;   // a Firestore-dokumentum korlátja 1 MiB
     let igTiles = [];
-    let igLoaded = false;
+    let igState = 'loading';   // 'loading' | 'loaded' | 'failed'
+    let igLoaded = false;      // igState === 'loaded'
     let editingIgIndex = -1;
     const igPreview   = document.getElementById('instagram-preview');
     const igEditor    = document.getElementById('instagram-editor');
@@ -1870,6 +2165,7 @@
 
     async function loadInstagramAdmin() {
       const toggleBtn = document.getElementById('toggle-instagram');
+      igState = 'loading';
       igLoaded = false;
       toggleBtn.disabled = true;
       igEditor.classList.add('hidden');
@@ -1879,15 +2175,34 @@
         igTiles = await getInstagramTiles({ strict: true });
       } catch (err) {
         console.warn('Instagram-csempék betöltése:', err);
+        igState = 'failed';
         igPreview.innerHTML = loadFailedHtml('Az Instagram-csempéket nem sikerült betölteni, ezért a szerkesztést letiltottam: így a mentés nem írhatja felül a meglévő csempéket. Ellenőrizd az internetkapcsolatot, és töltsd újra.', 'reload-instagram');
         document.getElementById('reload-instagram').addEventListener('click', loadInstagramAdmin);
         return;
       }
+      igState = 'loaded';
       igLoaded = true;
       toggleBtn.disabled = false;
       renderIgPreview();
     }
     loadInstagramAdmin();
+
+    // ── Visszatérő hálózat ─────────────────────────────────
+    // Csak a sikertelenül betöltött részek töltődnek újra. A betöltött kártyát
+    // nem bántjuk: a szerkesztés alatt álló adat elveszne. Az óratípusok és az
+    // órák a jogosultság ellenőrzése után töltődnek (addig a requireAdmin várja
+    // a hálózatot).
+    window.addEventListener('online', () => {
+      if (pricingState === 'failed') loadPricing();
+      if (igState === 'failed') loadInstagramAdmin();
+      if (!adminUser) return;
+      // Az óratípusok sikeres újratöltése az órák listáját is újratölti.
+      if (typesState === 'failed') {
+        reloadClassTypes().then(() => { if (classesState === 'failed') loadAdminClasses(); });
+      } else if (classesState === 'failed') {
+        loadAdminClasses();
+      }
+    });
 
     document.getElementById('toggle-instagram').addEventListener('click', () => {
       if (!igLoaded) return;
@@ -2339,18 +2654,36 @@
       renderCalendar();
     });
 
+    // A hét órái a közös tárolóból jönnek: az ablakon (az elmúlt
+    // ADMIN_WINDOW_DAYS nap és a jövő) belüli hétre nincs új lekérdezés, egy
+    // régebbi hétnél csak az a hét töltődik le.
+    let calendarGen = 0;
+    let calShownMonday = new Date(calWeekMonday); // az utoljára kirajzolt hét
     async function renderCalendar() {
-      if (!calClassesCache) {
-        calClassesCache = await getAllClasses();
-      }
-
-      const todayStr = calDateStr(new Date());
+      const my = ++calendarGen;
       const weekDates = [];
       for (let i = 0; i < 7; i++) {
         const d = new Date(calWeekMonday);
         d.setDate(d.getDate() + i);
         weekDates.push(d);
       }
+      let weekClasses;
+      try {
+        weekClasses = (await classStore.inRange(calDateStr(weekDates[0]), calDateStr(weekDates[6]))).filter(c => !c.archived);
+      } catch (err) {
+        if (my !== calendarGen) return;
+        console.warn('Naptár betöltése:', err);
+        // A rács a korábbi hetet mutatja: a lapozás oda áll vissza, így a
+        // következő koppintás nem ugrik két hetet.
+        calWeekMonday = new Date(calShownMonday);
+        showToast('A hét óráit nem sikerült betölteni. Próbáld újra!', 'error', 7000);
+        return;
+      }
+      // Gyors lapozásnál csak a legutóbb kért hét rajzolódik ki.
+      if (my !== calendarGen) return;
+      calShownMonday = new Date(calWeekMonday);
+
+      const todayStr = calDateStr(new Date());
 
       const mon = weekDates[0];
       const sun = weekDates[6];
@@ -2367,7 +2700,6 @@
       }
 
       const weekDateStrs = weekDates.map(calDateStr);
-      const weekClasses = calClassesCache.filter(c => weekDateStrs.includes(c.date));
 
       const totalRows = CAL_END_HOUR - CAL_START_HOUR;
       const gridBody = document.getElementById('cal-grid-body');
@@ -2432,7 +2764,7 @@
 
     // ── Statistics ───────────────────────────────────────────
     let allBookingsCache = null;
-    let allClassesCache  = null;
+    let statsGen = 0;
 
     document.querySelectorAll('.stats-range-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2450,9 +2782,9 @@
       const container = document.getElementById('stats-popular-classes');
       container.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-sage" style="width:1.5rem;height:1.5rem;border-width:2px"></div></div>';
 
+      const my = ++statsGen;
       try {
         if (!allBookingsCache) allBookingsCache = await getAllBookings();
-        if (!allClassesCache)  allClassesCache  = await getAllClasses();
 
         const now   = new Date();
         const today = localYMD(now);
@@ -2475,11 +2807,24 @@
           endDate   = '2099-12-31';
           label     = 'Minden idők';
         }
+        // Az órák a közös tárolóból: a heti és a havi nézet az ablakon belül
+        // van, nincs új lekérdezés. A „Minden idők" nézethez a régebbi órák
+        // egyszer letöltődnek (utána az Órák listájában is látszanak).
+        let classesInRange;
+        if (range === 'all') {
+          const hadOlder = classStore.olderLoaded();
+          await classStore.loadOlder();
+          if (!hadOlder) rerenderClasses();
+          classesInRange = classStore.list();
+        } else {
+          classesInRange = await classStore.inRange(startDate, endDate);
+        }
+        classesInRange = classesInRange.filter(c => !c.archived);
+        if (my !== statsGen) return;
         document.getElementById('stats-period-label').textContent = label;
 
         // Az admin által lemondott (elmaradt) órák foglalásai nem számítanak bele.
         const filtered = allBookingsCache.filter(b => b.classCancelled !== true && b.classDate >= startDate && b.classDate <= endDate);
-        const classesInRange = allClassesCache.filter(c => c.date >= startDate && c.date <= endDate);
 
         const totalBookings = filtered.length;
         const attended  = filtered.filter(b => b.attended === true).length;
@@ -2553,12 +2898,14 @@
         }
 
       } catch (err) {
+        if (my !== statsGen) return; // közben másik nézetet kértek: ennek a hibája már nem érdekes
         container.innerHTML = `<p class="text-danger small">${escapeHtml(err.message)}</p>`;
       }
     }
 
     // ── Profile photo upload ────────────────────────────
-    document.getElementById('photo-upload').addEventListener('change', async (e) => {
+    photoInput.addEventListener('change', async (e) => {
+      if (!adminUser) return; // a jogosultság ellenőrzéséig tiltva
       const file = e.target.files[0];
       if (!file) return;
       if (!file.type.startsWith('image/')) { showToast('Csak képfájl tölthető fel!', 'error'); return; }
