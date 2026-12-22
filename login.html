@@ -60,6 +60,27 @@
 
     <div class="card auth-card rounded-4">
       <div class="card-body p-4 p-md-5 auth-flow">
+        <!-- Új vendég Google-fiókkal: fiók csak a Házirend elfogadása után jön létre -->
+        <div id="terms-panel" class="d-none" role="group" aria-labelledby="terms-title" tabindex="-1">
+          <h2 id="terms-title" class="h5 fw-semibold mb-2">Még egy lépés a fiókodhoz</h2>
+          <p class="small auth-soft mb-3">
+            Ezzel a Google-fiókkal (<span id="terms-email" class="fw-medium text-break"></span>) még nincs fiókod nálunk.
+            A létrehozásához fogadd el a Házirendet és az Adatvédelmi tájékoztatót.
+          </p>
+          <div class="mb-4">
+            <div class="form-check">
+              <input type="checkbox" class="form-check-input" id="terms-accept" aria-describedby="terms-msg" />
+              <label class="form-check-label small auth-soft" for="terms-accept">
+                Elfogadom a <a href="terms.html" target="_blank" rel="noopener" class="text-sage">Házirendet</a> és az <a href="privacy.html" target="_blank" rel="noopener" class="text-sage">Adatvédelmi tájékoztatót</a>.
+              </label>
+            </div>
+            <p id="terms-msg" class="text-danger small mb-0 d-none" role="alert"></p>
+          </div>
+          <button type="button" id="terms-accept-btn" class="btn btn-sage w-100">Fiók létrehozása</button>
+          <button type="button" id="terms-decline-btn" class="btn btn-sage-outline w-100 mt-2">Mégsem</button>
+          <p class="small auth-soft text-center mt-3 mb-0">Ha a Mégsem gombot választod, nem jön létre fiók, és kijelentkeztetünk.</p>
+        </div>
+
         <div class="social-login">
           <button type="button" id="google-login-btn" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center gap-2">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -141,10 +162,12 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module" src="js/site.js"></script>
   <script type="module">
-    import { loginUser, resetPassword, signInWithGoogle, resendVerificationEmail, logoutUser } from './js/auth.js';
+    import { loginUser, resetPassword, signInWithGoogle, resendVerificationEmail, logoutUser, termsAcceptanceState, acceptTerms, declineTerms } from './js/auth.js';
     import { auth, onAuthStateChanged } from './js/firebase-config.js';
     import { setPersistence, browserLocalPersistence, browserSessionPersistence, applyActionCode, confirmPasswordReset } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js';
     import { checkRateLimit, validatePassword, setSignedInHint } from './js/ui.js';
+    // Névtér-import: egy régi, gyorsítótárból jövő ui.js-ben még nincs meg az új függvény.
+    import * as uiApi from './js/ui.js';
     import { safeNextPath } from './js/format.js';
 
     // ── Handle Firebase email action links (verifyEmail, resetPassword) ──
@@ -292,19 +315,144 @@
       info.innerHTML = 'Kérjük, erősítsd meg az email címedet a bejelentkezés előtt! Ellenőrizd a postaládádat.';
       document.getElementById('login-form').before(info);
       cleanUrl();
+    } else if (verifiedParam === 'resend') {
+      // A regisztráció sikerült, de a megerősítő levél kérése nem.
+      const info = document.createElement('div');
+      info.className = 'alert alert-warning small mb-3 text-center';
+      info.innerHTML = '<strong>Sikeres regisztráció!</strong> A megerősítő emailt most nem sikerült elküldeni. Jelentkezz be az új fiókoddal, és kérd újra a megjelenő „Megerősítő email újraküldése” gombbal.';
+      document.getElementById('login-form').before(info);
+      cleanUrl();
     }
 
-    onAuthStateChanged(auth, (user) => {
-      if (!user) setSignedInHint(false);
-      if (mode === 'resetPassword' || mode === 'verifyEmail' || mode === 'recoverEmail') return;
-      // A jelző már az átirányítás előtt beáll, így a következő oldalon a
-      // „Bejelentkezés” menüpont egy pillanatra sem villan fel.
-      if (user && user.emailVerified) { setSignedInHint(true); window.location.replace(NEXT); }
-    });
+    // Egy másik oldal küldte ide a vendéget, mert még nem fogadta el a Házirendet.
+    const termsRequired = urlParams.get('terms') === 'required';
+    if (termsRequired) cleanUrl();
 
     const form     = document.getElementById('login-form');
     const errorMsg = document.getElementById('error-msg');
     const btn      = document.getElementById('login-btn');
+
+    // ── Házirend elfogadása új, Google-fiókos vendégnél ────
+    // A Google ablak után a belépési fiók már létezik, profil viszont csak az
+    // elfogadás után jön létre. Mégsem esetén a friss fiók törlődik.
+    const termsPanel      = document.getElementById('terms-panel');
+    const termsBox        = document.getElementById('terms-accept');
+    const termsMsg        = document.getElementById('terms-msg');
+    const termsAcceptBtn  = document.getElementById('terms-accept-btn');
+    const termsDeclineBtn = document.getElementById('terms-decline-btn');
+    const signupLine      = document.querySelector('.auth-flow > .mt-4.text-center');
+    let googleFlow = false; // a Google gomb kezelője dönt a folytatásról
+
+    function showTermsMsg(text) {
+      termsMsg.textContent = text;
+      termsMsg.classList.remove('d-none');
+    }
+    function clearTermsMsg() {
+      termsMsg.classList.add('d-none');
+      termsBox.classList.remove('border-danger');
+      termsBox.removeAttribute('aria-invalid');
+    }
+    function showTermsPanel(user) {
+      document.getElementById('terms-email').textContent = user.email || '';
+      termsBox.checked = false;
+      clearTermsMsg();
+      document.querySelectorAll('.auth-flow > .alert').forEach(el => el.remove());
+      form.classList.add('d-none'); // a Google gombot a CSS ezzel együtt rejti el
+      document.getElementById('forgot-panel').classList.add('d-none');
+      signupLine.classList.add('d-none');
+      termsPanel.classList.remove('d-none');
+      termsPanel.focus({ preventScroll: true });
+    }
+    function hideTermsPanel() {
+      if (termsPanel.classList.contains('d-none')) return;
+      termsPanel.classList.add('d-none');
+      form.classList.remove('d-none');
+      signupLine.classList.remove('d-none');
+    }
+    function setTermsBusy(busy, activeBtn, label) {
+      termsAcceptBtn.disabled = busy;
+      termsDeclineBtn.disabled = busy;
+      termsBox.disabled = busy;
+      termsAcceptBtn.textContent = 'Fiók létrehozása';
+      termsDeclineBtn.textContent = 'Mégsem';
+      if (busy) activeBtn.textContent = label;
+    }
+
+    // Belépett vendég továbbengedése: csak Google-fiókos vendégnél előbb a
+    // profilt nézzük meg (jelszavas fióknál nincs várakozás).
+    async function continueSignedIn(user) {
+      const state = await termsAcceptanceState(user);
+      if (auth.currentUser?.uid !== user.uid) return;
+      if (state === 'pending' || (state === 'unknown' && termsRequired)) {
+        showTermsPanel(user);
+        return;
+      }
+      // A jelző már az átirányítás előtt beáll, így a következő oldalon a
+      // „Bejelentkezés” menüpont egy pillanatra sem villan fel.
+      setSignedInHint(true);
+      window.location.replace(NEXT);
+    }
+
+    // Ha az előző oldalon a Házirend elfogadása nélkül kijelentkeztettük a
+    // vendéget (js/ui.js), itt látja az üzenetet, a Mégsem utáni sáv mintájára.
+    function showTermsSignedOutNotice(signedOut) {
+      const text = uiApi.takeTermsSignedOutNotice?.(signedOut);
+      if (!text) return;
+      const info = document.createElement('div');
+      info.className = 'alert alert-info small mb-3 text-center';
+      info.setAttribute('role', 'status');
+      info.textContent = text;
+      form.before(info);
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      showTermsSignedOutNotice(!user);
+      if (!user) { setSignedInHint(false); hideTermsPanel(); return; }
+      if (mode === 'resetPassword' || mode === 'verifyEmail' || mode === 'recoverEmail') return;
+      if (user.emailVerified && !googleFlow) continueSignedIn(user);
+    });
+
+    termsBox.addEventListener('change', clearTermsMsg);
+
+    termsAcceptBtn.addEventListener('click', async () => {
+      const user = auth.currentUser;
+      if (!user) { hideTermsPanel(); return; }
+      if (!termsBox.checked) {
+        showTermsMsg('A fiók létrehozásához fogadd el a Házirendet és az Adatvédelmi tájékoztatót.');
+        // Csak a keret piros: a Bootstrap is-invalid a feliratot is pirosra festené (4,3:1 kontraszt).
+        termsBox.classList.add('border-danger');
+        termsBox.setAttribute('aria-invalid', 'true');
+        termsBox.focus();
+        return;
+      }
+      clearTermsMsg();
+      setTermsBusy(true, termsAcceptBtn, 'Fiók létrehozása...');
+      try {
+        await acceptTerms(user);
+        setSignedInHint(true);
+        window.location.replace(NEXT);
+      } catch (err) {
+        setTermsBusy(false);
+        showTermsMsg(err.message || 'Nem sikerült létrehozni a fiókot. Próbáld újra.');
+      }
+    });
+
+    termsDeclineBtn.addEventListener('click', async () => {
+      const user = auth.currentUser;
+      if (!user) { hideTermsPanel(); return; }
+      clearTermsMsg();
+      setTermsBusy(true, termsDeclineBtn, 'Kijelentkezés...');
+      const removed = await declineTerms(user);
+      setTermsBusy(false);
+      hideTermsPanel();
+      const info = document.createElement('div');
+      info.className = 'alert alert-info small mb-3 text-center';
+      info.setAttribute('role', 'status');
+      info.textContent = removed
+        ? 'Nem jött létre fiók, és kijelentkeztettünk. Ha meggondolod magad, bármikor beléphetsz a Google-fiókoddal.'
+        : 'Kijelentkeztettünk. A Google-fiókos belépésed adatait most nem tudtuk törölni: ehhez lépj be újra, és válaszd a Mégsem gombot.';
+      form.before(info);
+    });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -444,18 +592,22 @@
         const remember = document.getElementById('remember-me').checked;
         // Nem várjuk meg (await) a setPersistence-t, különben a böngésző megszakítja a kattintás eseményét és blokkolja a felugró ablakot (popup-blocked hiba)
         setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+        googleFlow = true;
+        // Itt nem jön létre profil: új vendégnél előbb az elfogadási lépés következik.
         const user = await signInWithGoogle();
         if (!user.emailVerified) {
           showUnverifiedError();
           return;
         }
-        window.location.replace(NEXT);
+        document.querySelectorAll('.auth-flow > .alert').forEach(el => el.remove());
+        await continueSignedIn(user);
       } catch (err) {
         if (err.code !== 'auth/popup-closed-by-user') {
           errorMsg.textContent = 'Google bejelentkezés sikertelen: ' + (err.message || 'Ismeretlen hiba.');
           errorMsg.classList.remove('d-none');
         }
       } finally {
+        googleFlow = false;
         gBtn.disabled = false;
       }
     });

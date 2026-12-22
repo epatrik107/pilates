@@ -27,7 +27,7 @@ const NEXT_PAGES = new Set([
   'index.html', 'bookings.html', 'profile.html', 'admin.html', 'prices.html',
   'class-types.html', 'faq.html', 'about.html', 'hot-pilates.html'
 ]);
-const NEXT_RE = /^([a-z-]+\.html)(\?tipus=[a-z0-9-]{1,40})?(#ora-[A-Za-z0-9_-]{1,64})?$/;
+const NEXT_RE = /^([a-z-]+\.html)(\?tipus=[a-z0-9-]{1,40})?(#(?:ora-[A-Za-z0-9_-]{1,64}|notification-section|birthday-section))?$/;
 
 export function safeNextPath(raw) {
   if (typeof raw !== 'string' || raw.length > 200) return 'index.html';

@@ -1,5 +1,8 @@
 import { auth, onAuthStateChanged } from './firebase-config.js';
 import { logoutUser, getUserProfile, ensureUserProfile } from './auth.js';
+// Névtér-import, ugyanazért, mint lent a site.js-nél: egy régi, gyorsítótárból
+// jövő auth.js-ben még nincs declineTerms, és ettől nem állhat le a menü.
+import * as authApi from './auth.js';
 import { escapeHtml, formatDate, safeNextPath } from './format.js';
 // Névtér-import: ha élesítés után egy régi, gyorsítótárból jövő site.js-ben még
 // nincsenek meg az új függvények, az oldal ne álljon le (a nevesített import
@@ -203,6 +206,7 @@ export function initNavbar() {
       setSignedInHint(false); // a belépett pontok és a tárolt állapot is törlődik
       if (fallback) dropNavUser();
       markCurrentNav();
+      showTermsSignedOutNotice();
       return;
     }
 
@@ -218,6 +222,23 @@ export function initNavbar() {
 
     const profile = await ensureUserProfile(user).catch(() => null);
     if (my !== gen) return;
+    // Google-fiókkal belépett vendég, aki még nem fogadta el a Házirendet:
+    // nincs profilja, és amíg el nem fogadja, a belépés oldal lépésére kerül.
+    if (profile?._termsPending) {
+      const step = termsStep();
+      if (step === 'redirect') return;
+      // A függő (profil nélküli) fiók törlődik, ha a belépés friss; különben
+      // csak kijelentkeztetünk. Ablak itt nem nyílik (nem gombnyomás). Utána az
+      // onAuthStateChanged a vendég menüt rajzolja ki, és megmutatja az üzenetet.
+      if (step === 'signout') {
+        markTermsSignedOut(true);
+        await (authApi.declineTerms
+          ? authApi.declineTerms(user, { interactive: false })
+          : logoutUser()).catch(() => {});
+        if (auth.currentUser) markTermsSignedOut(false);
+        return;
+      }
+    }
     // Profilhiba (időtúllépés, offline) esetén ugyanennek a fióknak a tárolt
     // állapota marad, nem írjuk felül az alapértelmezettel (például admin).
     const sameKnown = known && known.uid === user.uid ? known : null;
@@ -230,6 +251,69 @@ export function initNavbar() {
     site.showNavUser?.(state);
     markCurrentNav();
   });
+}
+
+// A Házirend és az Adatvédelmi tájékoztató az elfogadás előtt is olvasható.
+const TERMS_FREE_PAGES = new Set(['terms.html', 'privacy.html', 'login.html', 'register.html']);
+const TERMS_REDIRECT_KEY = 'bs-terms-redirect';
+const TERMS_REDIRECT_PAUSE_MS = 5000;
+
+// 'redirect': elindult az átirányítás az elfogadási lépésre.
+// 'signout':  néhány másodpercen belül már volt átirányítás, a vendég mégis
+//             itt van (elnavigált a lépésről, vagy egy régi, gyorsítótárból jövő
+//             belépés oldal azonnal visszaküldte). Oda-vissza ugrálás helyett
+//             kijelentkeztetjük: profil nélkül belépve nem maradhat.
+// null:       ezen az oldalon nincs teendő (a két dokumentum olvasható).
+function termsStep() {
+  if (TERMS_FREE_PAGES.has(currentPage())) return null;
+  try {
+    const last = Number(sessionStorage.getItem(TERMS_REDIRECT_KEY)) || 0;
+    if (Date.now() - last < TERMS_REDIRECT_PAUSE_MS) return 'signout';
+    sessionStorage.setItem(TERMS_REDIRECT_KEY, String(Date.now()));
+  } catch { /* tároló nélkül is átirányítunk */ }
+  window.location.replace(loginUrl('terms=required&'));
+  return 'redirect';
+}
+
+// A Házirend elfogadása nélküli kijelentkeztetés üzenete. A jelzés a
+// munkamenet-tárolóban van, mert védett oldalon a kijelentkezés azonnal a
+// belépés oldalra visz: ott is meg kell jelennie. Másfél másodperc múlva törlődik.
+const TERMS_SIGNED_OUT_KEY = 'bs-terms-signed-out';
+const TERMS_SIGNED_OUT_TEXT = 'Kijelentkeztettünk, mert a Házirendet még nem fogadtad el. Bármikor újra beléphetsz a Google-fiókoddal, és ott elfogadhatod.';
+let termsNoticeShown = false;
+
+function markTermsSignedOut(on) {
+  try {
+    if (on) sessionStorage.setItem(TERMS_SIGNED_OUT_KEY, '1');
+    else sessionStorage.removeItem(TERMS_SIGNED_OUT_KEY);
+  } catch { /* tároló nélkül nincs üzenet */ }
+}
+
+function showTermsSignedOutNotice() {
+  if (termsNoticeShown) return;
+  try {
+    if (!sessionStorage.getItem(TERMS_SIGNED_OUT_KEY)) return;
+  } catch { return; }
+  termsNoticeShown = true;
+  showToast(TERMS_SIGNED_OUT_TEXT, 'info', 9000);
+  setTimeout(() => markTermsSignedOut(false), 1500);
+}
+
+// A belépés oldalnak (ott nincs initNavbar): ha a vendég az előző oldalon így
+// lett kijelentkeztetve, visszaadja az üzenetet, és törli a jelzést.
+// keep: false esetén (a vendég mégis be van lépve) csak törli.
+export function takeTermsSignedOutNotice(keep = true) {
+  try {
+    if (!sessionStorage.getItem(TERMS_SIGNED_OUT_KEY)) return null;
+    sessionStorage.removeItem(TERMS_SIGNED_OUT_KEY);
+  } catch { return null; }
+  return keep ? TERMS_SIGNED_OUT_TEXT : null;
+}
+
+// A foglalás visszautasítása után (a szerver szerint még nincs elfogadva a
+// Házirend): a belépés oldal elfogadási lépésére visz, onnan ide tér vissza.
+export function goToTermsStep() {
+  window.location.replace(loginUrl('terms=required&'));
 }
 
 // A védett oldalról a belépés után ide térünk vissza (login.html?next=...).

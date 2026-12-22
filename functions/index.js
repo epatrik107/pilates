@@ -31,6 +31,8 @@ const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const RESEND_FROM = 'Balance Studio <noreply@balance-studio.hu>';
 const ADMIN_EMAIL = 'balance.szonja@gmail.com'; // Átírható az admin valós email címére
 const SITE_URL    = 'https://balance-studio.hu';
+// A stúdió Google-profilja (ugyanez a cím áll az oldal láblécében).
+const GOOGLE_REVIEW_URL = 'https://www.google.com/maps?cid=14158521812655912157';
 const REGION      = 'europe-west1';
 const CANCELLATION_CUTOFF_HOURS = 48;
 // Ugyanaz a várólistás ennyi percen belül nem kap újabb értesítést
@@ -103,6 +105,59 @@ function requireAuth(request, { verified = false } = {}) {
   return auth.uid;
 }
 
+// Fiók törléséhez ennyi időn belüli belépés vagy újbóli megerősítés kell.
+const RECENT_SIGN_IN_MS = 10 * 60 * 1000;
+// A szerver és a tokent kiállító szolgáltatás órája közti eltérésre hagyott türelem.
+const AUTH_TIME_SKEW_MS = 60 * 1000;
+
+function requireRecentSignIn(request, now = Date.now()) {
+  const authTime = request.auth?.token?.auth_time;
+  const ageMs = typeof authTime === 'number' && Number.isFinite(authTime) ? now - authTime * 1000 : NaN;
+  if (!(ageMs >= -AUTH_TIME_SKEW_MS && ageMs <= RECENT_SIGN_IN_MS)) {
+    throw new HttpsError('failed-precondition', 'A fiók törléséhez erősítsd meg újra, hogy te vagy az, majd próbáld újra.');
+  }
+}
+
+// Profil nélküli vendég foglalása előtt: ha a fiók csak Google-fiókos (van
+// google.com, nincs password szolgáltatója), a Házirendet még nem fogadta el,
+// ezért hibát kap (details.reason: 'terms-required', a kliens ebből ismeri fel).
+// A token csak azt mutatja, hogy van Google-azonosító; azt, hogy jelszó is
+// tartozik-e a fiókhoz, az Auth-fiók mondja meg. Ez a lekérdezés csak ebben a
+// ritka esetben fut (nincs profil, és a tokenben van google.com).
+async function requireTermsAccepted(request) {
+  const uid = request.auth.uid;
+  if (!request.auth.token?.firebase?.identities?.['google.com']) return;
+  let providers;
+  try {
+    const record = await admin.auth().getUser(uid);
+    providers = (record.providerData || []).map((provider) => provider.providerId);
+  } catch (err) {
+    console.error('createBooking: provider lookup failed:', err?.code || err?.message);
+    throw new HttpsError('unavailable', 'Most nem sikerült a foglalás. Kérjük, próbáld újra.');
+  }
+  if (providers.includes('google.com') && !providers.includes('password')) {
+    throw new HttpsError(
+      'failed-precondition',
+      'A foglaláshoz előbb fogadd el a Házirendet és az Adatvédelmi tájékoztatót a Bejelentkezés oldalon.',
+      { reason: 'terms-required' }
+    );
+  }
+}
+
+// A belépési (Auth) fiók törlése az adatok után. Igazat ad, ha a fiók már
+// nincs meg. Hiba esetén hamisat: az adatok ekkor már törlődtek, a kliens a
+// friss megerősítés birtokában maga is törölheti a fiókot.
+async function deleteAuthAccount(uid) {
+  try {
+    await admin.auth().deleteUser(uid);
+    return true;
+  } catch (err) {
+    if (err?.code === 'auth/user-not-found') return true;
+    console.error('deleteOwnAccountData: auth account delete failed:', err?.code || err?.message);
+    return false;
+  }
+}
+
 function requireString(value, fieldName) {
   if (typeof value !== 'string' || !value.trim()) {
     throw new HttpsError('invalid-argument', `Hiányzó vagy hibás mező: ${fieldName}.`);
@@ -153,6 +208,16 @@ function bookingStartDate(booking) {
     if (!Number.isNaN(start.getTime())) return start;
   }
   return toDateOrNull(booking?.classStartTimestamp);
+}
+
+// A foglalás órája elkezdődött-e már. Régi foglalásnál, ahol a kezdés időpontja
+// hiányzik, csak a nap ismert: az a nap végéig (budapesti idő) nem számít
+// lezajlottnak. Ha a nap sem értelmezhető, a válasz nem (marad a régi viselkedés).
+function bookingClassHasStarted(booking, now = new Date()) {
+  const start = bookingStartDate(booking);
+  if (start) return start <= now;
+  const dayEnd = getClassStartDate({ date: booking?.classDate, startTime: '23:59' });
+  return !Number.isNaN(dayEnd.getTime()) && dayEnd <= now;
 }
 
 function canCancelBookingData(data, now = new Date()) {
@@ -589,6 +654,14 @@ function reminderHtml(data, now = new Date()) {
       Emlékeztetünk, hogy holnap Pilates óra vár rád! 🧘
     </p>
     ${classDetailsTable(data)}${closing}
+    <p style="margin:24px 0 0;font-size:13px;color:#7d5a3c;text-align:center;line-height:1.6;">
+      Jártál már nálunk, és tetszett az óra?
+      <a href="${GOOGLE_REVIEW_URL}" target="_blank" style="color:#7d5a3c;font-weight:600;">Értékelj minket a Google-ön</a>, sokat segítesz vele.
+    </p>
+    <p style="margin:12px 0 0;font-size:12px;color:#8a6a4f;text-align:center;line-height:1.6;">
+      Nem szeretnél több emlékeztető emailt?
+      <a href="${SITE_URL}/profile.html#notification-section" style="color:#7d5a3c;">A Profil oldalon kikapcsolhatod.</a>
+    </p>
   `);
 }
 
@@ -935,6 +1008,10 @@ exports.createBooking = onCall({ region: REGION }, async (request) => {
       throw new HttpsError('resource-exhausted', 'Az óra már betelt.');
     }
 
+    // Hiányzó profil pótlása. Csak Google-fiókos vendégnél a profil megléte
+    // jelzi a Házirend elfogadását (lásd js/auth.js): neki itt nem jön létre
+    // profil, előbb a belépés oldal elfogadási lépése kell.
+    if (!userSnap.exists) await requireTermsAccepted(request);
     const profile = userSnap.exists ? userSnap.data() : {
       name: sanitizeDisplayName(request.auth.token.name),
       email: request.auth.token.email || '',
@@ -1077,36 +1154,97 @@ exports.cancelBooking = onCall({ region: REGION }, async (request) => {
   });
 });
 
+// A fiók adatainak törlése: a vendég minden foglalása, várólista-bejegyzése,
+// bérlete és a profilja. Egy tranzakcióban minden olvasás megelőzi az írásokat
+// (az Admin SDK írás után nem enged olvasni), ezért az érintett órákat előre,
+// egyszerre olvassa be. Nagyon sok foglalásnál több körben töröl, a profil az
+// utolsó körben megy, így egy megszakadt törlés újrapróbálható.
+//
+// Az óra létszáma csak élő, jövőbeli foglalásnál csökken: elmaradt óra
+// (classCancelled) és már elkezdődött óra létszámához nem nyúl.
+//
+// Védelem: a törlés csak friss megerősítés után indul el. A token auth_time
+// mezője az utolsó tényleges belépés (jelszó vagy Google) ideje, ezt a kliens
+// nem tudja átírni, így egy nyitva felejtett vagy ellopott munkamenet magában
+// nem elég a fiók törléséhez.
+//
+// Az Auth-fiók törlése: ha a kérésben deleteAuth: true áll, az adatok után a
+// függvény a belépési fiókot is törli, a válasz authDeleted mezője jelzi az
+// eredményt. A paraméter nélküli hívás (régi, gyorsítótárból futó oldal) csak
+// adatot töröl, ott a kliens maga törli a fiókot, mint korábban.
 exports.deleteOwnAccountData = onCall({ region: REGION }, async (request) => {
   const uid = requireAuth(request);
+  requireRecentSignIn(request);
+  const deleteAuth = request.data?.deleteAuth === true;
   const bookingsQuery = db.collection('bookings').where('userId', '==', uid);
   const waitlistQuery = db.collection('waitlist').where('userId', '==', uid);
   const userRef = db.collection('users').doc(uid);
   const passesQuery = userRef.collection('passes');
+  const totals = { deletedBookings: 0, deletedWaitlistEntries: 0 };
 
-  return db.runTransaction(async (transaction) => {
-    const [bookingsSnap, waitlistSnap, passesSnap] = await Promise.all([
-      transaction.get(bookingsQuery),
-      transaction.get(waitlistQuery),
-      transaction.get(passesQuery)
-    ]);
+  // Egy vendégnek ennél jóval kevesebb köre van; a korlát csak végtelen ciklus ellen véd.
+  for (let round = 0; round < 50; round += 1) {
+    const outcome = await db.runTransaction(async (transaction) => {
+      const [bookingsSnap, waitlistSnap, passesSnap] = await Promise.all([
+        transaction.get(bookingsQuery),
+        transaction.get(waitlistQuery),
+        transaction.get(passesQuery)
+      ]);
+      const now = new Date();
+      // Előbb azok a foglalások, amelyek órát is érintenek: ezek mindig beférnek egy körbe.
+      const isLive = (docSnap) => {
+        const booking = docSnap.data();
+        if (booking.classCancelled === true || typeof booking.classId !== 'string' || !booking.classId) return false;
+        return !bookingClassHasStarted(booking, now);
+      };
+      const liveDocs = bookingsSnap.docs.filter(isLive);
+      const classIds = [...new Set(liveDocs.map((docSnap) => docSnap.data().classId))];
+      const ordered = [...liveDocs, ...bookingsSnap.docs.filter((docSnap) => !isLive(docSnap))];
+      const others = [...waitlistSnap.docs, ...passesSnap.docs];
+      // Egy körben legfeljebb MAX_TX_WRITES írás: az órák és a profil helyét előre lefoglalja.
+      const room = Math.max(1, MAX_TX_WRITES - classIds.length - 1);
+      const bookingDocs = ordered.slice(0, room);
+      const otherDocs = others.slice(0, Math.max(0, room - bookingDocs.length));
+      const done = bookingDocs.length === ordered.length && otherDocs.length === others.length;
 
-    for (const bookingDoc of bookingsSnap.docs) {
-      const booking = bookingDoc.data();
-      const classRef = db.collection('classes').doc(booking.classId);
-      const classSnap = await transaction.get(classRef);
-      transaction.delete(bookingDoc.ref);
-      if (classSnap.exists) {
-        const current = Number(classSnap.data().currentBookings) || 0;
-        transaction.update(classRef, { currentBookings: Math.max(0, current - 1) });
+      // Minden olvasás itt ér véget, innentől csak írás következik.
+      const classRefs = classIds.map((classId) => db.collection('classes').doc(classId));
+      const classSnaps = classRefs.length ? await transaction.getAll(...classRefs) : [];
+
+      const freed = new Map();
+      for (const docSnap of bookingDocs) {
+        if (isLive(docSnap)) {
+          const classId = docSnap.data().classId;
+          freed.set(classId, (freed.get(classId) || 0) + 1);
+        }
+        transaction.delete(docSnap.ref);
       }
-    }
+      classSnaps.forEach((classSnap, index) => {
+        const count = freed.get(classIds[index]) || 0;
+        if (!count || !classSnap.exists) return;
+        const cls = classSnap.data();
+        // Már elkezdődött óra létszáma a múlt része, nem változik.
+        const classStart = getClassStartDate(cls);
+        if (!Number.isNaN(classStart.getTime()) && classStart <= now) return;
+        const current = Number(cls.currentBookings) || 0;
+        transaction.update(classRefs[index], { currentBookings: Math.max(0, current - count) });
+      });
+      otherDocs.forEach((docSnap) => transaction.delete(docSnap.ref));
+      if (done) transaction.delete(userRef);
 
-    waitlistSnap.docs.forEach((docSnap) => transaction.delete(docSnap.ref));
-    passesSnap.docs.forEach((docSnap) => transaction.delete(docSnap.ref));
-    transaction.delete(userRef);
-    return { deletedBookings: bookingsSnap.size, deletedWaitlistEntries: waitlistSnap.size };
-  });
+      return {
+        done,
+        deletedBookings: bookingDocs.length,
+        deletedWaitlistEntries: otherDocs.filter((docSnap) => waitlistSnap.docs.includes(docSnap)).length
+      };
+    });
+    totals.deletedBookings += outcome.deletedBookings;
+    totals.deletedWaitlistEntries += outcome.deletedWaitlistEntries;
+    if (outcome.done) {
+      return { ...totals, authDeleted: deleteAuth ? await deleteAuthAccount(uid) : false };
+    }
+  }
+  throw new HttpsError('internal', 'A fiók adatainak törlése nem fejeződött be. Kérjük, próbáld újra.');
 });
 
 // ═══════════════════════════════════════════════════════════
@@ -1172,6 +1310,10 @@ exports.onBookingDeleted = onDocumentDeleted(
     // Elmaradt óra foglalása (például fióktörléskor): a vendég már kapott
     // levelet arról, hogy az óra elmarad, „Sikeresen lemondtad" levél nem jár.
     if (data.classCancelled === true) return;
+    // Már elkezdődött óra foglalása (fióktörléskor a régi foglalások is törlődnek,
+    // vagy az admin takarít): erről sem a vendégnek, sem az adminnak nem jár levél.
+    // Régi, kezdési időpont nélküli foglalásnál a nap dönt (lásd bookingClassHasStarted).
+    if (bookingClassHasStarted(data)) return;
 
     const { userEmail, userName, classTitle, classDate, classStartTime, classDuration, classLocation, instructorName } = data;
 
@@ -1737,10 +1879,25 @@ exports.notifyWaitlistOnSpotFreed = onDocumentUpdated(
 //     foglalásokba másolt dátumból), ezért archivált (elmaradt)
 //     órára nem megy, áthelyezett óránál az új időponttal megy.
 //     Egyszeri küldés garantálva a reminderSent flag-gel.
+//     Aki a Profil oldalon kikapcsolta (reminderEmailOptOut), nem kap.
 //
 //     Utána pótolja az elmaradó vagy áthelyezett órákról szóló,
 //     korábban el nem küldött értesítéseket (noticePending).
 // ═══════════════════════════════════════════════════════════
+// Akik a Profil oldalon kikapcsolták az emlékeztetőt (reminderEmailOptOut).
+// Futásonként egyetlen lekérdezés, amely csak a kikapcsolt profilokat olvassa:
+// ez olcsóbb, mint foglalásonként egy profilt olvasni. Ha a lekérdezés hibázik,
+// az emlékeztetők ettől még kimennek (egy fölös levél kisebb baj, mint ha senki nem kap).
+async function reminderOptOutUserIds() {
+  try {
+    const snap = await db.collection('users').where('reminderEmailOptOut', '==', true).get();
+    return new Set(snap.docs.map((docSnap) => docSnap.id));
+  } catch (err) {
+    console.error('Reminder opt-out lookup failed, sending to everyone:', err.message);
+    return new Set();
+  }
+}
+
 async function sendClassReminders(now = new Date()) {
   // A budapesti holnap dátuma YYYY-MM-DD formátumban
   const tomorrowStr = budapestDateString(now, 1);
@@ -1762,8 +1919,11 @@ async function sendClassReminders(now = new Date()) {
       })
       .map((docSnap) => ({ docSnap, cls }));
   }));
-  const toRemind = perClass.flat();
-  console.log(`Sending reminders for ${toRemind.length} bookings on ${tomorrowStr} (${classDocs.length} class(es) tomorrow)`);
+  const pending = perClass.flat();
+  const optedOut = pending.length ? await reminderOptOutUserIds() : new Set();
+  const toRemind = pending.filter(({ docSnap }) => !optedOut.has(docSnap.data().userId));
+  const skipped = pending.length - toRemind.length;
+  console.log(`Sending reminders for ${toRemind.length} bookings on ${tomorrowStr} (${classDocs.length} class(es) tomorrow${skipped ? `, ${skipped} skipped: reminders turned off` : ''})`);
 
   const results = await Promise.allSettled(
     toRemind.map(async ({ docSnap, cls }) => {

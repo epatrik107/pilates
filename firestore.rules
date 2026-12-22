@@ -76,6 +76,12 @@ service cloud.firestore {
         || request.resource.data.birthdayEmailOptOut is bool;
     }
 
+    // Emlékeztető email ki/bekapcsolása: csak true/false lehet.
+    function validReminderOptOutUpdate() {
+      return !userChangedKeys().hasAny(['reminderEmailOptOut'])
+        || request.resource.data.reminderEmailOptOut is bool;
+    }
+
     function validPhotoUpdate() {
       return !userChangedKeys().hasAny(['photoURL'])
         || (
@@ -122,10 +128,11 @@ service cloud.firestore {
         && request.resource.data.role == resource.data.role
         && request.resource.data.name == resource.data.name
         && request.resource.data.createdAt == resource.data.createdAt
-        && userChangedKeys().hasOnly(['email', 'birthdayDate', 'birthdayMonthDay', 'photoURL', 'birthdayEmailOptOut'])
+        && userChangedKeys().hasOnly(['email', 'birthdayDate', 'birthdayMonthDay', 'photoURL', 'birthdayEmailOptOut', 'reminderEmailOptOut'])
         && validEmailUpdate()
         && validBirthdayUpdate()
         && validBirthdayOptOutUpdate()
+        && validReminderOptOutUpdate()
         && validPhotoUpdate();
       // Profil törlése csak a deleteOwnAccountData függvényen át (Admin SDK).
       // Kliensről tiltva, különben törlés + újralétrehozás után újra megadható lenne a születésnap.

@@ -60,6 +60,12 @@
 
     <div class="card auth-card rounded-4">
       <div class="card-body p-4 p-md-5">
+        <div id="profile-save-failed" class="hidden" role="alert" tabindex="-1">
+          <p class="fw-semibold mb-2">A fiókod létrejött, de a születési dátumodat nem sikerült elmenteni.</p>
+          <p id="profile-save-failed-next" class="small auth-soft mb-4">Erősítsd meg az e-mail címedet a kiküldött levélben, majd belépés után a Profil oldalon add meg újra.</p>
+          <a id="profile-save-failed-link" href="login.html?verified=pending" class="btn btn-sage w-100 py-2">Tovább a bejelentkezéshez</a>
+        </div>
+
         <div class="social-login">
           <button type="button" id="google-register-btn" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center gap-2">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -137,11 +143,14 @@
             <div id="birthday-help" class="form-text auth-soft">A születésnapi kedvezményhez kérjük.</div>
           </div>
 
-          <div class="mb-4 form-check">
-            <input type="checkbox" class="form-check-input" id="gdpr" required />
-            <label class="form-check-label small auth-soft" for="gdpr">
-              Elfogadom a <a href="terms.html" class="text-sage">Házirendet</a> és az <a href="privacy.html" class="text-sage">Adatvédelmi tájékoztatót</a>.
-            </label>
+          <div class="mb-4">
+            <div class="form-check">
+              <input type="checkbox" class="form-check-input" id="gdpr" required aria-describedby="gdpr-msg" />
+              <label class="form-check-label small auth-soft" for="gdpr">
+                Elfogadom a <a href="terms.html" class="text-sage">Házirendet</a> és az <a href="privacy.html" class="text-sage">Adatvédelmi tájékoztatót</a>.
+              </label>
+            </div>
+            <p id="gdpr-msg" class="text-danger small mb-0 hidden" role="alert"></p>
           </div>
 
           <button type="submit" id="register-btn" class="btn btn-sage w-100 py-2">
@@ -163,7 +172,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module" src="js/site.js"></script>
   <script type="module">
-    import { registerUser, signInWithGoogle, logoutUser, isValidBirthdayDate } from './js/auth.js';
+    import { registerUser, signInWithGoogle, logoutUser, isValidBirthdayDate, PROFILE_SAVE_FAILED } from './js/auth.js';
     import { auth, onAuthStateChanged } from './js/firebase-config.js';
     import { validatePassword, checkRateLimit, setSignedInHint } from './js/ui.js';
     import { safeNextPath } from './js/format.js';
@@ -270,11 +279,17 @@
       isRegistering = true;
 
       try {
-        await registerUser(name, email, password, birthday);
+        const { verificationEmailSent } = await registerUser(name, email, password, birthday);
         await logoutUser();
-        window.location.replace(`login.html?verified=pending${NEXT_QS ? `&${NEXT_QS}` : ''}`);
+        window.location.replace(loginAfterRegister(verificationEmailSent));
       } catch (err) {
         console.error('Registration error:', err);
+        if (err.code === PROFILE_SAVE_FAILED) {
+          // A fiók már létezik: újabb regisztráció helyett a belépéshez vezetünk.
+          await logoutUser().catch(() => {});
+          showProfileSaveFailed(err.verificationEmailSent !== false);
+          return;
+        }
         isRegistering = false;
         btn.disabled = false;
         btn.textContent = 'Regisztráció';
@@ -292,14 +307,56 @@
       }
     });
 
+    // Regisztráció után a belépés oldal: verified=pending, ha a megerősítő levél
+    // kérése sikerült; verified=resend, ha nem (ott az újraküldésre utalunk).
+    function loginAfterRegister(verificationEmailSent) {
+      return `login.html?verified=${verificationEmailSent ? 'pending' : 'resend'}${NEXT_QS ? `&${NEXT_QS}` : ''}`;
+    }
+
+    // A fiók létrejött, de a profil mentése nem sikerült: az űrlap helyett
+    // egy üzenet és a belépésre vezető gomb marad.
+    function showProfileSaveFailed(verificationEmailSent) {
+      const panel = document.getElementById('profile-save-failed');
+      document.getElementById('profile-save-failed-link').href = loginAfterRegister(verificationEmailSent);
+      if (!verificationEmailSent) {
+        document.getElementById('profile-save-failed-next').textContent = 'A megerősítő emailt sem sikerült elküldeni: jelentkezz be, és kérd újra a megjelenő gombbal. Az e-mail címed megerősítése után a Profil oldalon add meg újra a születési dátumodat.';
+      }
+      form.classList.add('hidden');
+      document.querySelector('.social-login').classList.add('hidden');
+      form.parentElement.querySelector(':scope > p.text-center').classList.add('hidden');
+      panel.classList.remove('hidden');
+      panel.focus();
+    }
+
+    // ── Házirend elfogadása (a Google-fiókos regisztrációhoz is kell) ──
+    const gdprBox = document.getElementById('gdpr');
+    const gdprMsg = document.getElementById('gdpr-msg');
+    function clearGdprError() {
+      gdprBox.classList.remove('border-danger');
+      gdprBox.removeAttribute('aria-invalid');
+      gdprMsg.classList.add('hidden');
+    }
+    gdprBox.addEventListener('change', clearGdprError);
+
     // ── Google Sign-In ───────────────────────────────────
     document.getElementById('google-register-btn').addEventListener('click', async () => {
       const gBtn = document.getElementById('google-register-btn');
-      gBtn.disabled = true;
       errorMsg.classList.add('hidden');
+      if (!gdprBox.checked) {
+        gdprMsg.textContent = 'A Google-fiókos regisztrációhoz is fogadd el a Házirendet és az Adatvédelmi tájékoztatót.';
+        gdprMsg.classList.remove('hidden');
+        // Csak a keret piros: a Bootstrap is-invalid a feliratot is pirosra festené (4,3:1 kontraszt).
+        gdprBox.classList.add('border-danger');
+        gdprBox.setAttribute('aria-invalid', 'true');
+        gdprBox.focus({ preventScroll: true });
+        gdprBox.closest('.mb-4').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+        return;
+      }
+      gBtn.disabled = true;
       isRegistering = true;
       try {
-        const user = await signInWithGoogle();
+        // A jelölőnégyzet be van pipálva: új vendégnél a profil itt létrejön.
+        await signInWithGoogle({ termsAccepted: true });
         window.location.replace(NEXT);
       } catch (err) {
         isRegistering = false;

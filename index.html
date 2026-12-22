@@ -1238,6 +1238,12 @@
           }
         }
       } catch (err) {
+        // Csak Google-fiókos vendég, aki még nem fogadta el a Házirendet: a
+        // szerver nem foglal, a belépés oldal elfogadási lépése következik.
+        if (kind === 'book' && err?.details?.reason === 'terms-required' && stillMine() && typeof m.goToTermsStep === 'function') {
+          m.goToTermsStep();
+          return;
+        }
         const msg = { cancel: 'Hiba a lemondás során.', 'wl-leave': 'Hiba történt.' }[kind] || err.message;
         say(msg, 'error');
         // A sor a szerver szerinti állapotra áll be (például közben betelt,

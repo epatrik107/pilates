@@ -912,6 +912,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--sage-600); }
 /* Bootstrap piros (#dc3545) szövege a krém háttéren 4,3:1, sötétben 3,8:1; a kék „Tag” jelvény 3,4:1 */
 .text-danger { color: #b02a37 !important; }
 [data-theme="dark"] .text-danger { color: #ea868f !important; }
+/* Bootstrap zöld (#198754) szövege a krém háttéren 4,3:1 (például „Kikapcsolva", „Elmentve" üzenetek) */
+.text-success { color: #146c43 !important; }
+[data-theme="dark"] .text-success { color: #75b798 !important; }
 .btn-outline-danger { --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37; }
 [data-theme="dark"] .btn-outline-danger { --bs-btn-color: #ea868f; --bs-btn-border-color: #ea868f; --bs-btn-hover-bg: #ea868f; --bs-btn-hover-border-color: #ea868f; --bs-btn-hover-color: #1a1510; }
 .badge.text-primary { color: #0a58ca !important; }
