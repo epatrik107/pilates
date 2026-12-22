@@ -532,6 +532,85 @@ a.text-sage:hover { color: var(--sage-700); }
 
 /* ── Admin tabs ──────────────────────────────────────────── */
 #admin-tabs .nav-link.active { background: var(--sage-600) !important; color: var(--btn-sage-fg) !important; border-color: var(--sage-600) !important; }
+/* Telefonon (AD1): 3 oszlopos rács, 44 px-es cellák. A .nav-link 0,9rem-es betűje helyett a .small. */
+.admin-tabs { gap: .5rem; }
+.admin-tabs .nav-link { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; font-size: .875rem; }
+.admin-tabs .nav-link:focus-visible { outline: 2px solid var(--sage-700); outline-offset: 2px; box-shadow: none; }
+@media (max-width: 575.98px) {
+  .admin-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .admin-tabs .nav-link { width: 100%; white-space: nowrap; }
+}
+/* A navbar mobilos .nav-link.btn-sage szabálya (átlátszó, szögletes, vízszintes térköz nélkül)
+   az admin aktív fülére ne hasson: lekerekítés és térköz ugyanaz, mint a többi fülé. */
+@media (max-width: 767.98px) {
+  #admin-tabs .nav-link.btn-sage {
+    padding: .5rem !important; margin: 0 !important;
+    border-radius: var(--bs-nav-pills-border-radius, var(--bs-border-radius)) !important;
+  }
+}
+@media (min-width: 576px) and (max-width: 767.98px) {
+  #admin-tabs .nav-link.btn-sage { padding-left: 1rem !important; padding-right: 1rem !important; }
+}
+@media (max-width: 359.98px) {
+  .admin-tabs { gap: .375rem; }
+  .admin-tabs .nav-link,
+  #admin-tabs .nav-link.btn-sage { font-size: .8125rem; padding-left: .125rem !important; padding-right: .125rem !important; }
+}
+
+/* ── Admin fejléc és „Ma" blokk (AD1) ───────────────────── */
+.admin-h1 { font-size: 1.625rem; line-height: 1.15; }
+@media (min-width: 576px) { .admin-h1 { font-size: 2rem; } }
+@media (max-width: 575.98px) { .admin-subtitle { display: none; } }
+
+.admin-today { background: #fff; border: 1px solid var(--sage-200); border-radius: .75rem; padding: .75rem; }
+.admin-today-title { font-size: 1.25rem; font-weight: 600; color: var(--sage-800); margin: 0 0 .5rem; }
+.admin-today-note { font-weight: 500; color: var(--sage-800); }
+.admin-today-next { font-size: .875rem; color: #5a524b; margin-top: .125rem; }
+.admin-today-list > li + li { margin-top: .5rem; }
+.admin-today-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; width: 100%; min-height: 48px;
+  padding: .5rem .75rem; border: 1px solid var(--sage-200); border-radius: .6rem;
+  background: var(--sage-50); color: #2d3436; text-align: left; font: inherit; cursor: pointer;
+}
+.admin-today-row:hover { background: var(--sage-100); }
+.admin-today-row:focus-visible { outline: 2px solid var(--sage-700); outline-offset: 2px; }
+.admin-today-time { flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--sage-800); }
+/* Keskeny kijelzőn a létszám és a jelvény a név alá kerül (jobbra igazítva); a név szóhatáron törik. */
+.admin-today-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: break-word; font-weight: 500; }
+.admin-today-meta { flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; gap: .375rem; font-size: .875rem; white-space: nowrap; }
+.admin-today-count { font-variant-numeric: tabular-nums; }
+/* Lemondott mai óra: halványabb keret és háttér, áthúzott név; a szöveg kontrasztja marad. */
+.admin-today-row.is-archived { background: transparent; border-style: dashed; }
+.admin-today-row.is-archived .admin-today-time,
+.admin-today-row.is-archived .admin-today-name,
+.admin-today-row.is-archived .admin-today-count { color: #5a524b; }
+.admin-today-row.is-archived .admin-today-name { text-decoration: line-through; }
+.badge-full { background: var(--sage-700); color: var(--btn-sage-fg); }
+[data-theme="dark"] .admin-today { background: #1e1a16; border-color: #3d3020; }
+[data-theme="dark"] .admin-today-next { color: #a89886; }
+[data-theme="dark"] .admin-today-row { background: #2a2018; border-color: #3d3020; color: #e0d8d0; }
+[data-theme="dark"] .admin-today-row:hover { background: #3d3020; }
+[data-theme="dark"] .admin-today-row.is-archived { background: transparent; }
+[data-theme="dark"] .admin-today-row.is-archived .admin-today-time,
+[data-theme="dark"] .admin-today-row.is-archived .admin-today-name,
+[data-theme="dark"] .admin-today-row.is-archived .admin-today-count { color: #a89886; }
+
+/* Profilkép helyőrzője, amíg a feltöltött kép be nem töltődött (vagy ha nem sikerült). */
+.admin-photo-placeholder { display: block; width: 64px; height: 64px; flex: 0 0 64px; border-radius: 50%; background: var(--sage-100); border: 2px solid var(--sage-200); }
+.admin-photo-placeholder[hidden] { display: none; }
+[data-theme="dark"] .admin-photo-placeholder { background: #2a2018; border-color: #3d3020; }
+
+/* Telefonon a Beállítások kis gombjai (Mégse, Mentés, Hozzáadás a szerkesztő űrlapokon) is 44 px magasak. */
+@media (max-width: 575.98px) {
+  #settings-tab .btn-sm { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* Az óratípus belső azonosítója a szerkesztő űrlapon: a Bootstrap rózsaszín code-színe 4,3:1 (sötétben 3,5:1) volt. */
+#settings-tab code { color: var(--sage-800); }
+[data-theme="dark"] #settings-tab code { color: #e0d8d0; }
+
+/* Ikongombok (típusok, árlista, Instagram): a látható ikon kicsi marad, az érintési terület 44×44 px. */
+.btn-icon-tap { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 
 /* ── Admin calendar ─────────────────────────────────────── */
 .admin-calendar-wrap { --cal-row-h: 48px; --cal-time-w: 2.8rem; }
@@ -668,7 +747,8 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .schedule-row:hover { background: #2a2018; }
 [data-theme="dark"] .sk-block { background: var(--sage-200); }
 [data-theme="dark"] .schedule-skeleton-header { background: var(--sage-300); }
-[data-theme="dark"] .admin-day-label { background: #211d18; border-bottom-color: #3d3020; color: var(--sage-300); }
+/* A nap címkéje sötétben: a --sage-300 (1,9:1) helyett a --sage-700 (4,5:1 fölött) */
+[data-theme="dark"] .admin-day-label { background: #211d18; border-bottom-color: #3d3020; color: var(--sage-700); }
 [data-theme="dark"] .admin-day-divider { border-top-color: #3d3020; }
 
 [data-theme="dark"] .border,
@@ -677,6 +757,8 @@ a.text-sage:hover { color: var(--sage-700); }
 
 [data-theme="dark"] .text-muted { color: #a89886 !important; }
 [data-theme="dark"] .text-dark { color: #e0d8d0 !important; }
+/* Sárga jelvény (Kiemelt, várólista): sötétben is sötét betű, különben 1,2:1 */
+[data-theme="dark"] .badge.bg-warning.text-dark { color: #1a1510 !important; }
 [data-theme="dark"] .text-secondary { color: #9a8a7a !important; }
 
 [data-theme="dark"] .bg-light { background-color: #2a2018 !important; }

@@ -7,11 +7,17 @@ import { db } from './firebase-config.js';
 const classesRef = collection(db, 'classes');
 
 // ── Instructor photo (stored in public settings) ────────────
-export async function getInstructorPhoto() {
+// Hibánál üres szöveget ad (nincs kép). strict: true (admin): a hiba kivételként
+// jön, így az admin a „nincs feltöltött kép" és a „nem töltődött be" esetet
+// külön tudja jelezni.
+export async function getInstructorPhoto({ strict = false } = {}) {
   try {
     const snap = await getDoc(doc(db, 'settings', 'studio'));
     return snap.exists() ? snap.data().instructorPhoto || '' : '';
-  } catch { return ''; }
+  } catch (err) {
+    if (strict) throw err;
+    return '';
+  }
 }
 
 // Kis, négyzetes avatár az órarendhez (44 px-en jelenik meg, 132 px-es kép a

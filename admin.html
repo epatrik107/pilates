@@ -53,216 +53,48 @@
   <main class="container py-4 py-md-5">
 
     <!-- Header -->
-    <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3 mb-4">
+    <div class="admin-header d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-2 gap-sm-3 mb-3 mb-sm-4">
       <div>
-        <h1 class="font-display fw-bold mb-1" style="color:var(--sage-800)">Admin Dashboard</h1>
-        <p class="text-muted small mb-0">Órarendkezelés és résztvevők</p>
+        <h1 class="admin-h1 font-display fw-bold mb-0 mb-sm-1" style="color:var(--sage-800)">Admin Dashboard</h1>
+        <p class="admin-subtitle text-muted small mb-0">Órarendkezelés és résztvevők</p>
       </div>
       <div class="d-flex flex-wrap gap-2 align-self-start">
-        <button type="button" id="open-create-modal" class="btn btn-sage d-inline-flex align-items-center gap-2">
+        <button type="button" id="open-create-modal" class="btn btn-sage btn-tap d-inline-flex align-items-center gap-2">
           <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
           </svg>
           Új óra
         </button>
-        <button type="button" id="open-clone-modal" class="btn btn-sage-outline d-inline-flex align-items-center gap-2" disabled>
+        <button type="button" id="open-clone-modal" class="btn btn-sage-outline btn-tap d-inline-flex align-items-center gap-2" disabled>
           <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
           </svg>
           Hét másolása
         </button>
-        <button type="button" id="open-export-modal" class="btn btn-sage-outline d-inline-flex align-items-center gap-2">
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-          </svg>
-          CSV Export
-        </button>
       </div>
     </div>
 
-    <!-- Admin tabs -->
-    <ul class="nav nav-pills mb-4 gap-2" id="admin-tabs">
-      <li class="nav-item">
-        <button class="nav-link active btn-sage-outline px-3 py-2 small fw-medium" data-tab="classes-tab">Órák</button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link btn-sage-outline px-3 py-2 small fw-medium" data-tab="calendar-tab">Naptár</button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link btn-sage-outline px-3 py-2 small fw-medium" data-tab="passes-tab">Bérletek</button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link btn-sage-outline px-3 py-2 small fw-medium" data-tab="stats-tab">Statisztika</button>
-      </li>
-    </ul>
+    <!-- Admin tabs. Mobilon 3 oszlopos rács. A fül a címben (#orak, #naptar, ...) is
+         megmarad, így újratöltés után ugyanaz nyílik meg. -->
+    <div class="admin-tabs nav nav-pills mb-3 mb-sm-4" id="admin-tabs" role="tablist" aria-label="Admin fülek">
+      <button type="button" id="tab-btn-classes" class="nav-link active btn-sage px-2 px-sm-3 py-2 small fw-medium" data-tab="classes-tab" role="tab" aria-selected="true" aria-controls="classes-tab">Órák</button>
+      <button type="button" id="tab-btn-calendar" class="nav-link btn-sage-outline px-2 px-sm-3 py-2 small fw-medium" data-tab="calendar-tab" role="tab" aria-selected="false" aria-controls="calendar-tab" tabindex="-1">Naptár</button>
+      <button type="button" id="tab-btn-passes" class="nav-link btn-sage-outline px-2 px-sm-3 py-2 small fw-medium" data-tab="passes-tab" role="tab" aria-selected="false" aria-controls="passes-tab" tabindex="-1">Bérletek</button>
+      <button type="button" id="tab-btn-stats" class="nav-link btn-sage-outline px-2 px-sm-3 py-2 small fw-medium" data-tab="stats-tab" role="tab" aria-selected="false" aria-controls="stats-tab" tabindex="-1">Statisztika</button>
+      <button type="button" id="tab-btn-settings" class="nav-link btn-sage-outline px-2 px-sm-3 py-2 small fw-medium" data-tab="settings-tab" role="tab" aria-selected="false" aria-controls="settings-tab" tabindex="-1">Beállítások<span class="tab-badge" id="settings-tab-badge" hidden></span></button>
+    </div>
 
     <!-- ═══ CLASSES TAB ═══ -->
-    <div id="classes-tab">
+    <div id="classes-tab" role="tabpanel" aria-labelledby="tab-btn-classes">
 
-    <!-- Instructor profile photo -->
-    <div class="card border shadow-sm mb-4">
-      <div class="card-body p-4">
-        <h2 class="h6 fw-semibold mb-3 d-flex align-items-center gap-2" style="color:var(--sage-700)">
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
-          </svg>
-          Profilkép
-        </h2>
-        <div class="d-flex align-items-center gap-3">
-          <img id="admin-photo-preview" src="img/szonja.png" class="instructor-avatar" width="64" height="64" style="width:64px;height:64px;min-width:64px;max-width:64px;min-height:64px;max-height:64px" alt="Profilkép">
-          <div>
-            <label for="photo-upload" id="photo-upload-label" class="btn btn-sm btn-sage-outline d-inline-flex align-items-center gap-1 mb-1 disabled" aria-disabled="true" style="cursor:pointer">
-              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
-              Kép feltöltése
-            </label>
-            <input type="file" id="photo-upload" accept="image/*" class="hidden" disabled>
-            <p class="small text-muted mb-0">Az órarendben és a Rólam oldalon is ez jelenik meg.</p>
-          </div>
-        </div>
-      </div>
-    </div>
+    <!-- Sikertelen frissítés sávja: állandó élő régió, csak a belseje cserélődik. -->
+    <div id="classes-refresh-bar" role="status"></div>
 
-    <!-- Class types management -->
-    <div class="card border shadow-sm mb-4">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-          <h2 class="h6 fw-semibold mb-0 d-flex align-items-center gap-2" style="color:var(--sage-700)">
-            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z" />
-            </svg>
-            Óra típusok
-          </h2>
-          <button type="button" id="toggle-types" class="btn btn-sm btn-sage-outline">Kezelés</button>
-        </div>
-
-        <div id="types-badges" class="d-flex flex-wrap gap-2">
-          <span class="text-muted small">Betöltés...</span>
-        </div>
-
-        <div id="types-editor" class="hidden mt-3">
-          <div id="types-list" class="mb-3"></div>
-          <form id="add-type-form" class="d-flex gap-2 align-items-end flex-wrap">
-            <div>
-              <label class="form-label small mb-1">Megjelenő név</label>
-              <input type="text" id="new-type-label" class="form-control" placeholder="pl. Stretching" required style="width:12rem" />
-            </div>
-            <div>
-              <label class="form-label small mb-1">Háttér</label>
-              <input type="color" id="new-type-bg" class="form-control form-control-color" value="#e6edde" style="width:3rem;height:31px" />
-            </div>
-            <div>
-              <label class="form-label small mb-1">Szöveg</label>
-              <input type="color" id="new-type-text" class="form-control form-control-color" value="#425634" style="width:3rem;height:31px" />
-            </div>
-            <div>
-              <label class="form-label small mb-1">Alap létszám</label>
-              <input type="number" inputmode="numeric" id="new-type-capacity" class="form-control" value="8" min="1" max="60" style="width:5rem" />
-            </div>
-            <button type="submit" class="btn btn-sm btn-sage">Hozzáadás</button>
-          </form>
-        </div>
-      </div>
-    </div>
-
-    <!-- Pricing management -->
-    <div class="card border shadow-sm mb-4">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-          <h2 class="h6 fw-semibold mb-0 d-flex align-items-center gap-2" style="color:var(--sage-700)">
-            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" />
-            </svg>
-            Árlista kezelése
-          </h2>
-          <button type="button" id="toggle-pricing" class="btn btn-sm btn-sage-outline">Szerkesztés</button>
-        </div>
-
-        <div id="pricing-preview" class="d-flex flex-wrap gap-2">
-          <span class="text-muted small">Betöltés...</span>
-        </div>
-
-        <div id="pricing-editor" class="hidden mt-3">
-          <div id="pricing-items-list" class="mb-3"></div>
-
-          <div class="bg-sage-light rounded-3 p-3 border border-sage">
-            <p class="small fw-semibold mb-2" style="color:var(--sage-700)">Új tétel hozzáadása</p>
-            <form id="add-pricing-form" class="row g-2 align-items-end">
-              <div class="col-12 col-sm-4">
-                <label class="form-label small mb-1">Név</label>
-                <input type="text" id="pricing-new-title" class="form-control" placeholder="pl. 10 alkalmas bérlet" required />
-              </div>
-              <div class="col-12 col-sm-3">
-                <label class="form-label small mb-1">Ár</label>
-                <input type="text" id="pricing-new-price" class="form-control" placeholder="pl. 25 000 Ft" required />
-              </div>
-              <div class="col-12 col-sm-2">
-                <label class="form-label small mb-1">Egység</label>
-                <input type="text" id="pricing-new-unit" class="form-control" placeholder="pl. bérlet" />
-              </div>
-              <div class="col-12 col-sm-3 d-flex gap-2 align-items-end">
-                <div class="form-check mb-0">
-                  <input class="form-check-input" type="checkbox" id="pricing-new-highlight">
-                  <label class="form-check-label small" for="pricing-new-highlight">Kiemelt</label>
-                </div>
-                <button type="submit" class="btn btn-sm btn-sage ms-auto">Hozzáadás</button>
-              </div>
-              <div class="col-12">
-                <label class="form-label small mb-1">Leírás (opcionális)</label>
-                <input type="text" id="pricing-new-desc" class="form-control" placeholder="Rövid leírás..." />
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Instagram tiles on the homepage -->
-    <div class="card border shadow-sm mb-4">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-          <h2 class="h6 fw-semibold mb-0 d-flex align-items-center gap-2" style="color:var(--sage-700)">
-            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
-            Instagram-csempék a Rólam oldalon
-          </h2>
-          <button type="button" id="toggle-instagram" class="btn btn-sm btn-sage-outline">Szerkesztés</button>
-        </div>
-
-        <div id="instagram-preview">
-          <span class="text-muted small">Betöltés...</span>
-        </div>
-
-        <div id="instagram-editor" class="hidden mt-3">
-          <p class="small text-muted mb-3">A Rólam oldalon 3 vagy 6 csempe látszik, 3-as sorokban, a „Hol találsz meg?” rész fölött. 3-nál kevesebb csempénél a rész rejtve marad. A képet az oldal 4:5 arányúra vágja középről, ahogy az Instagram rácsa is.</p>
-          <div id="instagram-items-list" class="mb-3"></div>
-
-          <div id="instagram-add-box" class="bg-sage-light rounded-3 p-3 border border-sage">
-            <p class="small fw-semibold mb-2" style="color:var(--sage-700)">Új csempe hozzáadása</p>
-            <form id="add-instagram-form" class="row g-2 align-items-end">
-              <div class="col-12 col-sm-6">
-                <label class="form-label small mb-1" for="ig-new-link">A poszt linkje</label>
-                <input type="text" id="ig-new-link" class="form-control" inputmode="url" autocomplete="off" placeholder="https://www.instagram.com/p/..." />
-              </div>
-              <div class="col-12 col-sm-6">
-                <label class="form-label small mb-1" for="ig-new-image">Kép</label>
-                <input type="file" id="ig-new-image" class="form-control" accept="image/*" required />
-              </div>
-              <div class="col-12">
-                <label class="form-label small mb-1" for="ig-new-alt">Rövid leírás (nem kötelező, a képernyőolvasóknak)</label>
-                <input type="text" id="ig-new-alt" class="form-control" maxlength="150" placeholder="pl. Hot Pilates óra a stúdióban" />
-              </div>
-              <div class="col-12 d-flex align-items-center gap-2">
-                <img id="ig-new-preview" class="ig-admin-thumb" alt="A kiválasztott kép előnézete" hidden />
-                <span class="small text-muted">Ha a link üres, a csempe az Instagram-profilra visz.</span>
-                <button type="submit" class="btn btn-sm btn-sage ms-auto flex-shrink-0">Hozzáadás</button>
-              </div>
-            </form>
-          </div>
-          <p id="instagram-full-note" class="small text-muted mb-0" hidden>Megvan mind a 6 csempe. Új poszthoz cseréld ki egy csempe képét a ceruzával, vagy törölj egyet.</p>
-        </div>
-      </div>
-    </div>
+    <!-- Ma: a mai órák (js/admin-today.js) -->
+    <section id="admin-today" class="admin-today mb-4" aria-labelledby="admin-today-title">
+      <h2 id="admin-today-title" class="admin-today-title">Ma</h2>
+      <p class="admin-today-note mb-0">Mai órák betöltése...</p>
+    </section>
 
     <!-- Classes list -->
     <div id="admin-classes">
@@ -272,7 +104,7 @@
     </div><!-- /classes-tab -->
 
     <!-- ═══ CALENDAR TAB ═══ -->
-    <div id="calendar-tab" class="hidden">
+    <div id="calendar-tab" class="hidden" role="tabpanel" aria-labelledby="tab-btn-calendar">
       <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
         <div class="btn-group">
           <button type="button" id="cal-prev" class="btn btn-sm btn-sage-outline">&laquo; Előző</button>
@@ -281,7 +113,7 @@
         </div>
         <h2 id="cal-week-label" class="h6 font-display fw-semibold mb-0" style="color:var(--sage-700)"></h2>
       </div>
-      <div id="cal-refresh-bar"></div>
+      <div id="cal-refresh-bar" role="status"></div>
 
       <div class="admin-calendar-wrap">
         <div class="admin-calendar">
@@ -299,7 +131,7 @@
     </div><!-- /calendar-tab -->
 
     <!-- ═══ PASSES TAB ═══ -->
-    <div id="passes-tab" class="hidden">
+    <div id="passes-tab" class="hidden" role="tabpanel" aria-labelledby="tab-btn-passes">
       <div class="card border shadow-sm">
         <div class="card-body p-4">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -327,7 +159,7 @@
     </div>
 
     <!-- ═══ STATS TAB ═══ -->
-    <div id="stats-tab" class="hidden">
+    <div id="stats-tab" class="hidden" role="tabpanel" aria-labelledby="tab-btn-stats">
       <div class="d-flex flex-wrap gap-2 mb-4 align-items-center">
         <div class="btn-group" role="group">
           <button type="button" class="btn btn-sm btn-sage stats-range-btn" data-range="week">Heti</button>
@@ -406,13 +238,210 @@
       </div>
     </div><!-- /stats-tab -->
 
+    <!-- ═══ SETTINGS TAB ═══ -->
+    <div id="settings-tab" class="hidden" role="tabpanel" aria-labelledby="tab-btn-settings">
+
+    <!-- Közlemény a főoldalon: egy következő lépés tölti meg. -->
+    <section id="announcement-admin" hidden></section>
+
+    <!-- Ötletdoboz: egy következő lépés tölti meg. -->
+    <section id="ideas-admin" hidden></section>
+
+    <!-- Instructor profile photo -->
+    <div class="card border shadow-sm mb-4">
+      <div class="card-body p-4">
+        <h2 class="h6 fw-semibold mb-3 d-flex align-items-center gap-2" style="color:var(--sage-700)">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+          </svg>
+          Profilkép
+        </h2>
+        <div class="d-flex align-items-center gap-3">
+          <!-- A kép csak a betöltés után látszik (addig üres helyőrző), így hibánál sem tűnik a beépített kép a feltöltöttnek. -->
+          <img id="admin-photo-preview" class="instructor-avatar" width="64" height="64" style="width:64px;height:64px;min-width:64px;max-width:64px;min-height:64px;max-height:64px" alt="Profilkép" hidden>
+          <span id="admin-photo-placeholder" class="admin-photo-placeholder" aria-hidden="true"></span>
+          <div>
+            <!-- Gomb a rejtett fájlmező helyett: a tiltott állapotot a gomb disabled-je jelzi. -->
+            <button type="button" id="photo-upload-label" class="btn btn-sm btn-sage-outline btn-tap d-inline-flex align-items-center gap-1 mb-1" disabled>
+              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+              Kép feltöltése
+            </button>
+            <!-- Vizuálisan rejtett (nem display:none): az iOS Safari így biztosan megnyitja a gomb programozott kattintására. -->
+            <input type="file" id="photo-upload" accept="image/*" class="visually-hidden" tabindex="-1" aria-hidden="true" disabled>
+            <p class="small text-muted mb-0">Az órarendben és a Rólam oldalon is ez jelenik meg.</p>
+            <p id="admin-photo-status" class="small text-danger mb-0 mt-1" role="status"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Class types management -->
+    <div class="card border shadow-sm mb-4">
+      <div class="card-body p-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h2 class="h6 fw-semibold mb-0 d-flex align-items-center gap-2" style="color:var(--sage-700)">
+            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z" />
+            </svg>
+            Óratípusok
+          </h2>
+          <button type="button" id="toggle-types" class="btn btn-sm btn-sage-outline btn-tap">Kezelés</button>
+        </div>
+
+        <div id="types-badges" class="d-flex flex-wrap gap-2">
+          <span class="text-muted small">Betöltés...</span>
+        </div>
+
+        <div id="types-editor" class="hidden mt-3">
+          <div id="types-list" class="mb-3"></div>
+          <form id="add-type-form" class="d-flex gap-2 align-items-end flex-wrap">
+            <div>
+              <label class="form-label small mb-1">Megjelenő név</label>
+              <input type="text" id="new-type-label" class="form-control" placeholder="pl. Stretching" required style="width:12rem" />
+            </div>
+            <div>
+              <label class="form-label small mb-1">Háttér</label>
+              <input type="color" id="new-type-bg" class="form-control form-control-color" value="#e6edde" style="width:3rem;height:31px" />
+            </div>
+            <div>
+              <label class="form-label small mb-1">Szöveg</label>
+              <input type="color" id="new-type-text" class="form-control form-control-color" value="#425634" style="width:3rem;height:31px" />
+            </div>
+            <div>
+              <label class="form-label small mb-1">Alap létszám</label>
+              <input type="number" inputmode="numeric" id="new-type-capacity" class="form-control" value="8" min="1" max="60" style="width:5rem" />
+            </div>
+            <button type="submit" class="btn btn-sm btn-sage">Hozzáadás</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pricing management -->
+    <div class="card border shadow-sm mb-4">
+      <div class="card-body p-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h2 class="h6 fw-semibold mb-0 d-flex align-items-center gap-2" style="color:var(--sage-700)">
+            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" />
+            </svg>
+            Árlista kezelése
+          </h2>
+          <button type="button" id="toggle-pricing" class="btn btn-sm btn-sage-outline btn-tap">Szerkesztés</button>
+        </div>
+
+        <p class="small text-muted mb-3">A mentett árakat a vendégek azonnal látják. A Google-nek szánt másolat néhány órán belül magától frissül, neked nincs vele teendőd.</p>
+
+        <div id="pricing-preview" class="d-flex flex-wrap gap-2">
+          <span class="text-muted small">Betöltés...</span>
+        </div>
+
+        <div id="pricing-editor" class="hidden mt-3">
+          <div id="pricing-items-list" class="mb-3"></div>
+
+          <div class="bg-sage-light rounded-3 p-3 border border-sage">
+            <p class="small fw-semibold mb-2" style="color:var(--sage-700)">Új tétel hozzáadása</p>
+            <!-- A maxlength értékek a js/price-render.js PRICING_LIMITS-ével egyeznek (cím 120, ár 40, egység 40, leírás 300). -->
+            <form id="add-pricing-form" class="row g-2 align-items-end">
+              <div class="col-12 col-sm-4">
+                <label class="form-label small mb-1">Név</label>
+                <input type="text" id="pricing-new-title" class="form-control" maxlength="120" placeholder="pl. 10 alkalmas bérlet" required />
+              </div>
+              <div class="col-12 col-sm-3">
+                <label class="form-label small mb-1">Ár</label>
+                <input type="text" id="pricing-new-price" class="form-control" maxlength="40" placeholder="pl. 25 000 Ft" required />
+              </div>
+              <div class="col-12 col-sm-2">
+                <label class="form-label small mb-1">Egység</label>
+                <input type="text" id="pricing-new-unit" class="form-control" maxlength="40" placeholder="pl. bérlet" />
+              </div>
+              <div class="col-12 col-sm-3 d-flex gap-2 align-items-end">
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" id="pricing-new-highlight">
+                  <label class="form-check-label small" for="pricing-new-highlight">Kiemelt</label>
+                </div>
+                <button type="submit" class="btn btn-sm btn-sage ms-auto">Hozzáadás</button>
+              </div>
+              <div class="col-12">
+                <label class="form-label small mb-1">Leírás (opcionális)</label>
+                <input type="text" id="pricing-new-desc" class="form-control" maxlength="300" placeholder="Rövid leírás..." />
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Instagram tiles on the homepage -->
+    <div class="card border shadow-sm mb-4">
+      <div class="card-body p-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h2 class="h6 fw-semibold mb-0 d-flex align-items-center gap-2" style="color:var(--sage-700)">
+            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+            Instagram-csempék a Rólam oldalon
+          </h2>
+          <button type="button" id="toggle-instagram" class="btn btn-sm btn-sage-outline btn-tap">Szerkesztés</button>
+        </div>
+
+        <div id="instagram-preview">
+          <span class="text-muted small">Betöltés...</span>
+        </div>
+
+        <div id="instagram-editor" class="hidden mt-3">
+          <p class="small text-muted mb-3">A Rólam oldalon 3 vagy 6 csempe látszik, 3-as sorokban, a „Hol találsz meg?” rész fölött. 3-nál kevesebb csempénél a rész rejtve marad. A képet az oldal 4:5 arányúra vágja középről, ahogy az Instagram rácsa is.</p>
+          <div id="instagram-items-list" class="mb-3"></div>
+
+          <div id="instagram-add-box" class="bg-sage-light rounded-3 p-3 border border-sage">
+            <p class="small fw-semibold mb-2" style="color:var(--sage-700)">Új csempe hozzáadása</p>
+            <form id="add-instagram-form" class="row g-2 align-items-end">
+              <div class="col-12 col-sm-6">
+                <label class="form-label small mb-1" for="ig-new-link">A poszt linkje</label>
+                <input type="text" id="ig-new-link" class="form-control" inputmode="url" autocomplete="off" placeholder="https://www.instagram.com/p/..." />
+              </div>
+              <div class="col-12 col-sm-6">
+                <label class="form-label small mb-1" for="ig-new-image">Kép</label>
+                <input type="file" id="ig-new-image" class="form-control" accept="image/*" required />
+              </div>
+              <div class="col-12">
+                <label class="form-label small mb-1" for="ig-new-alt">Rövid leírás (nem kötelező, a képernyőolvasóknak)</label>
+                <input type="text" id="ig-new-alt" class="form-control" maxlength="150" placeholder="pl. Hot Pilates óra a stúdióban" />
+              </div>
+              <div class="col-12 d-flex align-items-center gap-2">
+                <img id="ig-new-preview" class="ig-admin-thumb" alt="A kiválasztott kép előnézete" hidden />
+                <span class="small text-muted">Ha a link üres, a csempe az Instagram-profilra visz.</span>
+                <button type="submit" class="btn btn-sm btn-sage ms-auto flex-shrink-0">Hozzáadás</button>
+              </div>
+            </form>
+          </div>
+          <p id="instagram-full-note" class="small text-muted mb-0" hidden>Megvan mind a 6 csempe. Új poszthoz cseréld ki egy csempe képét a ceruzával, vagy törölj egyet.</p>
+        </div>
+      </div>
+    </div>
+    <!-- Adatok letöltése -->
+    <div class="card border shadow-sm mb-4">
+      <div class="card-body p-4">
+        <h2 class="h6 fw-semibold mb-2" style="color:var(--sage-700)">Adatok letöltése</h2>
+        <p class="small text-muted mb-3">Letöltheted a foglalásokat egy választott időszakra és az ügyféllistát, CSV-fájlban (Excelben is megnyílik).</p>
+        <button type="button" id="open-export-modal" class="btn btn-sage-outline btn-tap d-inline-flex align-items-center gap-2">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          CSV-export
+        </button>
+      </div>
+    </div>
+
+    </div><!-- /settings-tab -->
+
   </main>
 
   <!-- ═══ CLONE WEEK MODAL ═══ -->
   <div id="clone-modal" class="modal-backdrop-custom p-3 hidden">
     <div class="bg-white rounded-3 shadow-lg p-4" style="max-width:24rem;width:100%">
       <h2 class="h5 font-display fw-semibold mb-3" style="color:var(--sage-800)">Hét másolása</h2>
-      <p class="small text-muted mb-3">Válaszd ki a forrás hét hétfőjét. Az összes óra lemásolódik a következő hétre.</p>
+      <p class="small text-muted mb-3">Válaszd ki a forrás hét hétfőjét. A hét összes meghirdetett órája átmásolódik a következő hétre. A lemondott és archivált órák kimaradnak.</p>
       <div class="mb-3">
         <label for="clone-source-date" class="form-label small">Forrás hét hétfője</label>
         <input type="date" id="clone-source-date" class="form-control" required />
@@ -572,6 +601,7 @@
   <script type="module">
     import { initNavbar, requireAdmin, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
     import { createAdminClassStore, ADMIN_WINDOW_DAYS } from './js/admin-class-store.js';
+    import { renderAdminToday } from './js/admin-today.js';
     import { createClass, updateClass, deleteClass, cancelClass, getUpcomingClasses, getClassTypes, saveClassTypes, cloneWeekClasses, createRecurringClasses, saveInstructorPhoto, getInstructorPhoto, getPricing, savePricing, restoreClass, getInstagramTiles, saveInstagramTiles } from './js/classes.js';
     import { getBookingsForClass, setAttendance, getAllBookings, cancelBooking, adminBookClass } from './js/bookings.js';
     import { getWaitlistForClass } from './js/waitlist.js';
@@ -607,6 +637,50 @@
     const cloneBtn = document.getElementById('open-clone-modal');
     const photoInput = document.getElementById('photo-upload');
     const photoLabel = document.getElementById('photo-upload-label');
+    // A gomb nyitja meg a rejtett fájlmezőt (a label nem tudta jelezni a tiltott állapotot).
+    photoLabel.addEventListener('click', () => { if (!photoInput.disabled) photoInput.click(); });
+
+    // ── Beállítások fül: lusta betöltés ──────────────────────
+    // A profilkép, az árlista és az Instagram-csempék csak a fül első
+    // megnyitásakor töltődnek le. Az óratípusok kivételek: azok induláskor kellenek.
+    let settingsOpened = false;
+    let photoRequested = false; // a lekérés fut vagy sikerült (hibánál újra false)
+    let photoLoaded = false;
+    let photoReplaced = false;  // közben új kép feltöltése indult: a később érkező régi kép nem írja felül
+    const photoPreview = document.getElementById('admin-photo-preview');
+    const photoPlaceholder = document.getElementById('admin-photo-placeholder');
+    const photoStatus = document.getElementById('admin-photo-status');
+    function showPhoto(src) {
+      photoPreview.src = src;
+      photoPreview.hidden = false;
+      photoPlaceholder.hidden = true;
+      photoStatus.textContent = '';
+    }
+    function openSettingsData() {
+      if (settingsOpened) return;
+      settingsOpened = true;
+      loadPricing();
+      loadInstagramAdmin();
+      loadInstructorPhoto();
+    }
+    // A nagy fotóra nem várunk; a jogosultság ellenőrzése előtt nem kérjük le.
+    // Feltöltött kép híján a beépített kép látszik (a vendégek is azt látják).
+    // Hibánál üres marad a helyőrző, egy rövid jelzéssel; a visszatérő hálózat
+    // ('online') újra megpróbálja. Egy régi (gyorsítótárból jövő) classes.js a
+    // hibát üres képként adja: ilyenkor a beépített kép látszik, mint eddig.
+    function loadInstructorPhoto() {
+      if (!adminUser || !settingsOpened || photoRequested || photoLoaded || photoReplaced) return;
+      photoRequested = true;
+      getInstructorPhoto({ strict: true }).then((photo) => {
+        if (photoReplaced) return;
+        photoLoaded = true;
+        showPhoto(photo || 'img/szonja.png');
+        if (photo) adminProfile.photoURL = photo;
+      }, () => {
+        photoRequested = false;
+        if (!photoReplaced) photoStatus.textContent = 'A jelenlegi képet most nem sikerült betölteni.';
+      });
+    }
 
     requireAdmin(async (user, profile) => {
       adminUser    = user;
@@ -614,14 +688,11 @@
       // A hét másolása és a fotó feltöltése az admin fiókjával ír: csak az ellenőrzés után él.
       cloneBtn.disabled = false;
       photoInput.disabled = false;
-      photoLabel.classList.remove('disabled');
-      photoLabel.removeAttribute('aria-disabled');
-      // A nagy fotóra nem várunk: lassú hálózaton ne tartsa fel az óratípusokat és az órákat.
-      getInstructorPhoto().then((photo) => {
-        if (!photo) return;
-        document.getElementById('admin-photo-preview').src = photo;
-        adminProfile.photoURL = photo;
-      }).catch(() => {});
+      photoLabel.disabled = false;
+      // A fotó csak a Beállítások fül első megnyitásakor töltődik le (ha már nyitva van, most).
+      loadInstructorPhoto();
+      // A címből (#berletek, #statisztika) nyitott fül adatai is csak most jöhetnek.
+      loadAdminTabData(currentTab);
       // Ha az előre indított lekérdezés nem sikerült (például offline indult az
       // oldal, és a hálózat azóta visszajött), most frissen kérjük le.
       // Egy régi (gyorsítótárból jövő) ui.js a visszahívást többször is
@@ -666,7 +737,7 @@
     function openModal(classData = null, prefill = null) {
       // Betöltött típusok nélkül az óra típus nélkül (vagy rossz típussal) mentődne.
       if (!classTypesLoaded) {
-        showToast('Az óratípusok még nem töltődtek be, ezért az óra űrlapja most nem nyitható meg. Ha az „Óra típusok” kártyán hibát látsz, töltsd ott újra.', 'error', 7000);
+        showToast('Az óratípusok még nem töltődtek be, ezért az óra űrlapja most nem nyitható meg. Ha a Beállítások fülön az Óratípusoknál hibát látsz, töltsd ott újra.', 'error', 7000);
         return;
       }
       editingClass = classData;
@@ -914,7 +985,10 @@
       const my = ++classesGen;
       classesState = 'loading';
       // Újratöltéskor a meglévő lista látszik tovább, nem ugrik el a görgetés.
-      if (!classStore.hasWindow()) showLoading(classesContainer);
+      if (!classStore.hasWindow()) {
+        showLoading(classesContainer);
+        renderToday();
+      }
       try {
         await (prefetched || classStore.loadWindow());
       } catch (err) {
@@ -930,6 +1004,9 @@
           restoreBarFocus();
           return;
         }
+        renderToday(); // hibánál a „Ma" blokk rejtve: a lista hibaüzenete látszik
+        updateClassesBar();
+        updateCalendarBar();
         classesContainer.innerHTML = `
           <div class="text-center py-5 px-3" role="alert">
             <p class="fw-medium text-danger mb-1">Az órákat nem sikerült betölteni.</p>
@@ -943,6 +1020,9 @@
       classesState = 'loaded';
       renderAdminClasses();
       updateCalendarBar();
+      // A „Korábbi órák" egy napja egy sikertelen frissítés óta elavult lehet:
+      // most csak az(oka)t a napo(ka)t kérjük le újra, a többi régi órát nem.
+      if (classStore.olderLoaded() && classStore.hasDirtyOld?.()) classStore.loadOlder().then(rerenderClasses, () => {});
       // A nyitott naptár is az új adatot mutassa (az ablakon belül nem kérdez újra).
       if (calendarVisible()) renderCalendar();
       restoreBarFocus();
@@ -961,7 +1041,7 @@
     // régebbi napra esik (vagy esett), a tárolt példánya is frissül.
     async function reloadAfterClassChange(cls, newDate = '') {
       if (cls?.id && (classStore.isOld(cls.date) || classStore.isOld(newDate))) {
-        if (!await classStore.refreshOne(cls.id, [cls.date, newDate].filter(Boolean))) showToast(OLD_REFRESH_FAILED_CHANGE, 'warning', 10000);
+        if (!await classStore.refreshOne(cls.id, [cls.date, newDate].filter(Boolean)) && !refreshBarShown()) showToast(OLD_REFRESH_FAILED_CHANGE, 'warning', 10000);
       }
       loadAdminClasses();
     }
@@ -985,49 +1065,110 @@
       if (adminUser && classStore.hasWindow()) renderAdminClasses();
     }
 
-    // Sikertelen frissítés jelzése a lista és a naptár fölött. role="status":
-    // a képernyőolvasó nem olvassa fel minden újrarajzoláskor riasztásként.
-    // Az „Újrapróbálom" a próba idejére letiltódik („Betöltés..."), és az
-    // újrarajzolás után a fókusz visszakerül oda, ahol volt.
+    // Sikertelen frissítés jelzése a lista és a naptár fölött. A sávok tárolója
+    // (#classes-refresh-bar, #cal-refresh-bar) állandó role="status" elem, csak a
+    // belseje cserélődik, és csak akkor, ha változott: az újonnan beszúrt élő
+    // régiót a képernyőolvasók gyakran nem olvassák fel, az azonosat pedig
+    // minden újrarajzoláskor újra felolvashatnák.
+    // Az „Újrapróbálom" a próba idejére letiltódik („Betöltés..."), utána a
+    // fókusz visszakerül, ha közben nem ment máshová.
     let barRetrying = false;  // a sáv gombjával indított újratöltés fut
     let barFocusId = null;    // ennek a gombnak volt a fókusza a kattintáskor
-    function refreshFailedBarHtml(id = 'reload-classes', text = 'Nem sikerült frissíteni a listát.') {
-      const busy = classesState === 'loading' && barRetrying;
-      if (classesState !== 'failed' && !busy) return '';
+    // A Naptár: az utoljára kért hét nem töltődött be (az előző hét látszik).
+    let calFailed = false;
+    let calFailedMonday = null; // a sikertelenül kért hét hétfője (az újrapróbáláshoz)
+    let calRetrying = false;    // a naptár sávjának gombjával indított próba fut
+
+    const classesBar = document.getElementById('classes-refresh-bar');
+    const calendarBar = document.getElementById('cal-refresh-bar');
+    const barHtmlShown = new Map(); // sáv → az utoljára beírt HTML
+
+    // Látszik-e most, az aktuális fülön a frissítési hiba sávja: ilyenkor a
+    // módosítás utáni figyelmeztetés elmarad (a létrehozás utáni mindig megy).
+    // A lista sávja az Órák és a Naptár fülön is látszik, a naptáré csak a Naptáron.
+    const refreshBarShown = () =>
+      (classesState === 'failed' && (currentTab === 'classes-tab' || currentTab === 'calendar-tab'))
+      || (calFailed && currentTab === 'calendar-tab');
+
+    function barInnerHtml(id, text, busy) {
       return `
-        <div class="alert alert-sage d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
+        <div class="alert alert-sage d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
           <p class="small mb-0">${text}</p>
           <button type="button" id="${id}" class="reload-classes-btn btn btn-sage-outline btn-tap px-4"${busy ? ' disabled' : ''}>${busy ? 'Betöltés...' : 'Újrapróbálom'}</button>
         </div>`;
     }
 
-    function bindReloadClasses(root = classesContainer) {
-      root.querySelectorAll('.reload-classes-btn').forEach((btn) => btn.addEventListener('click', () => {
-        barFocusId = btn.id;
-        barRetrying = true;
-        document.querySelectorAll('.reload-classes-btn').forEach((b) => { b.disabled = true; b.textContent = 'Betöltés...'; });
-        loadAdminClasses().finally(() => { barRetrying = false; });
-      }));
+    function setBar(box, html, btnId) {
+      if (barHtmlShown.get(box) === html) return;
+      const hadFocus = document.activeElement?.id === btnId && box.contains(document.activeElement);
+      barHtmlShown.set(box, html);
+      box.innerHTML = html;
+      if (hadFocus) document.getElementById(btnId)?.focus({ preventScroll: true });
     }
 
-    function updateCalendarBar() {
-      const box = document.getElementById('cal-refresh-bar');
-      const hadFocus = document.activeElement?.id === 'cal-reload-classes';
-      box.innerHTML = refreshFailedBarHtml('cal-reload-classes', 'Nem sikerült frissíteni a naptárt.');
-      bindReloadClasses(box);
-      if (hadFocus) document.getElementById('cal-reload-classes')?.focus({ preventScroll: true });
+    // A lista sávja csak akkor, ha van mit mutatni: lista nélkül a hibaüzenet
+    // a lista helyén jelenik meg, saját gombbal.
+    function updateClassesBar() {
+      const busy = classesState === 'loading' && barRetrying;
+      const show = classStore.hasWindow() && (classesState === 'failed' || busy);
+      setBar(classesBar, show ? barInnerHtml('reload-classes', 'Nem sikerült frissíteni a listát.', busy) : '', 'reload-classes');
     }
+
+    // A szöveg a próba alatt (busy) nem változik, csak a gomb.
+    let calBarText = 'Nem sikerült frissíteni a naptárt.';
+    function updateCalendarBar() {
+      const busy = (classesState === 'loading' && barRetrying) || calRetrying;
+      if (!busy) calBarText = classesState === 'failed' ? 'Nem sikerült frissíteni a naptárt.' : 'A hét óráit nem sikerült betölteni.';
+      const show = classesState === 'failed' || calFailed || busy;
+      setBar(calendarBar, show ? barInnerHtml('cal-reload-classes', calBarText, busy) : '', 'cal-reload-classes');
+    }
+
+    // A sávok gombja: a lista vagy a naptár újratöltése. Ha csak a Naptár egy
+    // hete nem töltődött be, csak azt a hetet kérjük újra.
+    function retryFromBar(id) {
+      if (barRetrying || calRetrying) return;
+      barFocusId = id;
+      const calOnly = id === 'cal-reload-classes' && classesState !== 'failed';
+      if (id === 'cal-reload-classes' && calFailed && calFailedMonday) calWeekMonday = new Date(calFailedMonday);
+      if (calOnly) calRetrying = true; else barRetrying = true;
+      classesState = calOnly ? classesState : 'loading';
+      updateClassesBar();
+      updateCalendarBar();
+      const run = calOnly ? renderCalendar() : loadAdminClasses();
+      run.finally(() => {
+        barRetrying = false;
+        calRetrying = false;
+        updateClassesBar();
+        updateCalendarBar();
+        restoreBarFocus();
+      });
+    }
+    classesBar.addEventListener('click', (e) => { if (e.target.closest('.reload-classes-btn')) retryFromBar('reload-classes'); });
+    calendarBar.addEventListener('click', (e) => { if (e.target.closest('.reload-classes-btn')) retryFromBar('cal-reload-classes'); });
 
     // A sáv gombjával indított újratöltés után: a fókusz a gombra kerül vissza,
-    // ha a sáv megmaradt; ha eltűnt (sikerült), a lista vagy a naptár címére.
+    // ha a sáv megmaradt; ha eltűnt (sikerült), a lista első címére vagy a naptár
+    // hetének címére. Csak akkor, ha a fókusz közben senkinél sincs, vagy a sáv
+    // gombján volt, és nincs nyitott ablak: ha Szonja közben egy mezőbe gépel,
+    // a fókusz nem ugrik el (telefonon a billentyűzet bezárulna).
     function restoreBarFocus() {
       if (!barFocusId) return;
       const id = barFocusId;
       barFocusId = null;
-      const target = document.getElementById(id) || (id === 'cal-reload-classes' ? document.getElementById('cal-week-label') : classesContainer);
+      // Nyitott ablak (óra űrlapja, résztvevők, megerősítés...) mögül nem húzzuk ki a fókuszt.
+      if ([...document.querySelectorAll('.modal-backdrop-custom')].some(m => !m.classList.contains('hidden'))) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.id !== id) return;
+      const target = document.getElementById(id)
+        || (id === 'cal-reload-classes' ? document.getElementById('cal-week-label') : firstListHeading());
       if (!target) return;
-      if (target.tagName !== 'BUTTON' && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      if (!/^(BUTTON|SUMMARY|A|INPUT)$/.test(target.tagName) && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
       target.focus({ preventScroll: true });
+    }
+
+    // A lista első címe: „Közelgő órák", ennek híján „Korábbi órák", vagy az üres lista szövege.
+    function firstListHeading() {
+      return classesContainer.querySelector('h2, summary, p') || classesContainer;
     }
 
     function getMonday(dateStr) {
@@ -1092,17 +1233,18 @@
 
     function renderAdminClasses() {
       const classes = classStore.list();
-      const barHadFocus = document.activeElement?.id === 'reload-classes';
+      updateClassesBar();
+      renderToday();
       // Újrarajzoláskor a „Korábbi órák" rész nyitva marad, ha nyitva volt.
       const pastOpen = !!classesContainer.querySelector('details.admin-past-classes')?.open;
       if (classes.length === 0) {
-        classesContainer.innerHTML = `${refreshFailedBarHtml()}
+        classesContainer.innerHTML = `
           <div class="text-center text-muted py-5 px-3">
-            <svg class="text-sage mb-3 opacity-50" width="48" height="48" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <svg class="text-sage mb-3 opacity-50" width="48" height="48" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
-            <p class="fw-medium text-secondary mb-1">Még nincsenek meghirdetett órák</p>
-            <p class="small text-muted mb-0">Kattints az „Új óra meghirdetése" gombra</p>
+            <p class="fw-medium text-secondary mb-1">Még nincsenek meghirdetett órák.</p>
+            <p class="small text-muted mb-0">Koppints az „Új óra” gombra.</p>
           </div>
           ${classStore.olderLoaded() ? '' : `
           <details class="admin-past-classes mb-3"${pastOpen ? ' open' : ''}>
@@ -1110,8 +1252,6 @@
             ${olderClassesBoxHtml()}
           </details>`}`;
         bindOlderButton();
-        bindReloadClasses();
-        if (barHadFocus) document.getElementById('reload-classes')?.focus({ preventScroll: true });
         return;
       }
 
@@ -1119,7 +1259,7 @@
       const upcoming = classes.filter(c => c.date >= today);
       const past     = classes.filter(c => c.date <  today);
 
-      let html = refreshFailedBarHtml();
+      let html = '';
 
       if (upcoming.length > 0) {
         html += `<h2 class="h5 font-display fw-semibold mb-3" style="color:var(--sage-800)">Közelgő órák</h2>`;
@@ -1171,8 +1311,6 @@
 
       classesContainer.innerHTML = html;
       bindOlderButton();
-      bindReloadClasses();
-      if (barHadFocus) document.getElementById('reload-classes')?.focus({ preventScroll: true });
 
       // Bind events
       classesContainer.querySelectorAll('.edit-btn').forEach(btn => {
@@ -1219,6 +1357,57 @@
         });
       });
     }
+
+    // ── „Ma" blokk ───────────────────────────────────────
+    // A már letöltött órákból (közös tároló), extra olvasás nélkül. Egy sor
+    // koppintásra a résztvevők ablaka nyílik meg.
+    const todayBox = document.getElementById('admin-today');
+    function renderToday() {
+      const status = classStore.hasWindow() ? 'loaded' : classesState === 'failed' ? 'failed' : 'loading';
+      const html = renderAdminToday({ classes: classStore.hasWindow() ? classStore.list() : [], now: new Date(), status });
+      const focusedId = todayBox.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+      todayBox.hidden = !html;
+      if (!html) return;
+      todayBox.innerHTML = html;
+      if (focusedId) todayBox.querySelector(`.admin-today-row[data-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
+    }
+    todayBox.addEventListener('click', (e) => {
+      const row = e.target.closest('.admin-today-row');
+      if (!row) return;
+      const cls = classStore.list().find(c => c.id === row.dataset.id);
+      if (cls) showParticipants(cls);
+    });
+    renderToday();
+
+    // Napváltás: ha az admin éjszakára nyitva marad, reggel a „Ma" blokk, a
+    // Közelgő/Korábbi határ és a Naptár mai oszlopa a mai napot mutassa.
+    // Olvasás nélkül, a már letöltött órákból. Éjfél utáni időzítő, és a lap
+    // újra láthatóvá válásakor is (alvó telefonon az időzítő késhet).
+    let shownDay = localYMD(new Date());
+    let midnightTimer = null;
+    function checkDayChange() {
+      const day = localYMD(new Date());
+      if (day === shownDay) return;
+      shownDay = day;
+      if (adminUser && classStore.hasWindow()) {
+        renderAdminClasses();
+        if (calendarVisible()) renderCalendar();
+      } else {
+        renderToday();
+      }
+    }
+    function scheduleMidnightCheck() {
+      clearTimeout(midnightTimer);
+      const now = new Date();
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+      midnightTimer = setTimeout(() => { checkDayChange(); scheduleMidnightCheck(); }, next - now);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      checkDayChange();
+      scheduleMidnightCheck();
+    });
+    scheduleMidnightCheck();
 
     function shortDay(dateStr) {
       const d = new Date(dateStr + 'T12:00:00');
@@ -1670,7 +1859,7 @@
     }
 
     let editingTypeIndex = -1;
-    const TYPE_PENCIL_ICON = '<svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/></svg>';
+    const TYPE_PENCIL_ICON = '<svg aria-hidden="true" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/></svg>';
     const safeColor = (c, fallback) => /^#[0-9a-f]{6}$/i.test(c || '') ? c : fallback;
 
     function typeEditFormHtml(t, i) {
@@ -1705,16 +1894,18 @@
 
     function renderTypesEditor() {
       typesList.innerHTML = classTypes.map((t, i) => i === editingTypeIndex ? typeEditFormHtml(t, i) : `
-        <div class="d-flex align-items-center gap-2 mb-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <span class="badge" style="background:${t.bgColor};color:${t.textColor}">${escapeHtml(t.label)}</span>
           <code class="small text-muted">${escapeHtml(t.value)}</code>
-          <span class="small text-muted">(${t.defaultCapacity || 8} fő)</span>
-          <button type="button" class="edit-type-btn btn btn-sm btn-link p-0 ms-auto" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="Szerkesztés">${TYPE_PENCIL_ICON}</button>
-          <button type="button" class="remove-type-btn btn btn-sm btn-link text-danger p-0" data-index="${i}" title="Törlés">
-            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <span class="small text-muted text-nowrap">(${t.defaultCapacity || 8} fő)</span>
+          <span class="d-inline-flex flex-shrink-0 ms-auto">
+          <button type="button" class="edit-type-btn btn btn-sm btn-link btn-icon-tap p-0" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="${escapeHtml(t.label)} típus szerkesztése">${TYPE_PENCIL_ICON}</button>
+          <button type="button" class="remove-type-btn btn btn-sm btn-link btn-icon-tap text-danger p-0" data-index="${i}" title="Törlés" aria-label="${escapeHtml(t.label)} típus törlése">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
+          </span>
         </div>
       `).join('');
 
@@ -1914,11 +2105,19 @@
     const pricingEditor   = document.getElementById('pricing-editor');
     const pricingItemsList = document.getElementById('pricing-items-list');
 
-    let pricingState = 'loading';   // 'loading' | 'loaded' | 'failed'
+    // 'idle': a Beállítások fül még nem nyílt meg, nincs letöltve (lusta betöltés).
+    let pricingState = 'idle';      // 'idle' | 'loading' | 'loaded' | 'failed'
     let pricingLoaded = false;      // pricingState === 'loaded'
     let pricingBusy = false;        // mentés folyamatban: a gombok tiltva
     const togglePricingBtn = document.getElementById('toggle-pricing');
+    togglePricingBtn.disabled = true;
     const addPricingForm = document.getElementById('add-pricing-form');
+    // Mezőnkénti hosszkorlát: ugyanaz, mint a js/price-render.js PRICING_LIMITS-e
+    // (azt nem importáljuk: egy régi, gyorsítótárból jövő fájlban még nincs meg).
+    const PRICING_MAXLEN = { title: 120, price: 40, unit: 40, description: 300 };
+
+    // Sikeres árlista-mentés után. Egy következő lépés tölti meg.
+    function onPricingSaved(items) {}
 
     async function loadPricing() {
       pricingState = 'loading';
@@ -1952,6 +2151,7 @@
       try {
         await savePricing(next);
         pricingItems = next;
+        onPricingSaved(next);
         return true;
       } catch (err) {
         console.warn('Árlista mentése:', err);
@@ -1987,24 +2187,23 @@
       ).join('');
     }
 
-    const PENCIL_ICON = '<svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/></svg>';
+    const PENCIL_ICON = '<svg aria-hidden="true" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/></svg>';
     let editingPricingIndex = -1;
-    loadPricing();
 
     function pricingEditFormHtml(item, i) {
       return `
         <form class="pricing-edit-form row g-2 mx-0 mb-2 p-3 rounded-3 border border-sage bg-sage-light" data-index="${i}">
           <div class="col-12 col-sm-4">
             <label class="form-label small mb-1" for="pe-title">Név</label>
-            <input type="text" id="pe-title" name="title" class="form-control" value="${escapeHtml(item.title)}" required />
+            <input type="text" id="pe-title" name="title" class="form-control" maxlength="${PRICING_MAXLEN.title}" value="${escapeHtml(item.title)}" required />
           </div>
           <div class="col-12 col-sm-3">
             <label class="form-label small mb-1" for="pe-price">Ár</label>
-            <input type="text" id="pe-price" name="price" class="form-control" value="${escapeHtml(item.price)}" required />
+            <input type="text" id="pe-price" name="price" class="form-control" maxlength="${PRICING_MAXLEN.price}" value="${escapeHtml(item.price)}" required />
           </div>
           <div class="col-6 col-sm-2">
             <label class="form-label small mb-1" for="pe-unit">Egység</label>
-            <input type="text" id="pe-unit" name="unit" class="form-control" value="${escapeHtml(item.unit)}" />
+            <input type="text" id="pe-unit" name="unit" class="form-control" maxlength="${PRICING_MAXLEN.unit}" value="${escapeHtml(item.unit)}" />
           </div>
           <div class="col-6 col-sm-3 d-flex align-items-end">
             <div class="form-check mb-1">
@@ -2014,7 +2213,7 @@
           </div>
           <div class="col-12">
             <label class="form-label small mb-1" for="pe-desc">Leírás (opcionális)</label>
-            <input type="text" id="pe-desc" name="description" class="form-control" value="${escapeHtml(item.description)}" />
+            <input type="text" id="pe-desc" name="description" class="form-control" maxlength="${PRICING_MAXLEN.description}" value="${escapeHtml(item.description)}" />
           </div>
           <div class="col-12 d-flex gap-2 justify-content-end">
             <button type="button" class="pricing-cancel-btn btn btn-sm btn-sage-outline">Mégse</button>
@@ -2029,8 +2228,8 @@
         return;
       }
       pricingItemsList.innerHTML = pricingItems.map((item, i) => i === editingPricingIndex ? pricingEditFormHtml(item, i) : `
-        <div class="d-flex align-items-start gap-2 mb-2 p-2 bg-light rounded-3">
-          <div class="flex-grow-1 min-w-0">
+        <div class="d-flex flex-wrap align-items-start gap-2 mb-2 p-2 bg-light rounded-3">
+          <div class="flex-grow-1 min-w-0" style="flex-basis:10rem">
             <div class="d-flex align-items-center gap-2 flex-wrap">
               <span class="fw-semibold small">${escapeHtml(item.title)}</span>
               <span class="badge bg-white border text-dark small">${escapeHtml(item.price)}${item.unit ? ' / ' + escapeHtml(item.unit) : ''}</span>
@@ -2038,12 +2237,12 @@
             </div>
             ${item.description ? `<p class="text-muted mb-0" style="font-size:0.75rem">${escapeHtml(item.description)}</p>` : ''}
           </div>
-          <div class="d-flex gap-1 flex-shrink-0">
-            ${i > 0 ? `<button type="button" class="pricing-move-btn btn btn-sm btn-link text-muted p-0" data-index="${i}" data-dir="-1" title="Fel">&#9650;</button>` : ''}
-            ${i < pricingItems.length - 1 ? `<button type="button" class="pricing-move-btn btn btn-sm btn-link text-muted p-0" data-index="${i}" data-dir="1" title="Le">&#9660;</button>` : ''}
-            <button type="button" class="pricing-edit-btn btn btn-sm btn-link p-0" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="Szerkesztés">${PENCIL_ICON}</button>
-            <button type="button" class="pricing-del-btn btn btn-sm btn-link text-danger p-0" data-index="${i}" title="Törlés">
-              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          <div class="d-flex gap-1 flex-shrink-0 ms-auto">
+            ${i > 0 ? `<button type="button" class="pricing-move-btn btn btn-sm btn-link btn-icon-tap text-muted p-0" data-index="${i}" data-dir="-1" title="Feljebb" aria-label="${escapeHtml(item.title)} feljebb mozgatása"><span aria-hidden="true">&#9650;</span></button>` : ''}
+            ${i < pricingItems.length - 1 ? `<button type="button" class="pricing-move-btn btn btn-sm btn-link btn-icon-tap text-muted p-0" data-index="${i}" data-dir="1" title="Lejjebb" aria-label="${escapeHtml(item.title)} lejjebb mozgatása"><span aria-hidden="true">&#9660;</span></button>` : ''}
+            <button type="button" class="pricing-edit-btn btn btn-sm btn-link btn-icon-tap p-0" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="${escapeHtml(item.title)} szerkesztése">${PENCIL_ICON}</button>
+            <button type="button" class="pricing-del-btn btn btn-sm btn-link btn-icon-tap text-danger p-0" data-index="${i}" title="Törlés" aria-label="${escapeHtml(item.title)} törlése">
+              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
           </div>
         </div>
@@ -2152,7 +2351,7 @@
     const IG_MAX_IMAGE_CHARS = 140000;   // ~100 KB a kép, így 6 csempe is bőven belefér egy dokumentumba
     const IG_MAX_DOC_CHARS   = 950000;   // a Firestore-dokumentum korlátja 1 MiB
     let igTiles = [];
-    let igState = 'loading';   // 'loading' | 'loaded' | 'failed'
+    let igState = 'idle';      // 'idle' (a Beállítások még nem nyílt meg) | 'loading' | 'loaded' | 'failed'
     let igLoaded = false;      // igState === 'loaded'
     let editingIgIndex = -1;
     const igPreview   = document.getElementById('instagram-preview');
@@ -2185,7 +2384,7 @@
       toggleBtn.disabled = false;
       renderIgPreview();
     }
-    loadInstagramAdmin();
+    document.getElementById('toggle-instagram').disabled = true; // a betöltésig
 
     // ── Visszatérő hálózat ─────────────────────────────────
     // Csak a sikertelenül betöltött részek töltődnek újra. A betöltött kártyát
@@ -2193,8 +2392,17 @@
     // órák a jogosultság ellenőrzése után töltődnek (addig a requireAdmin várja
     // a hálózatot).
     window.addEventListener('online', () => {
+      // A még meg nem nyitott Beállítások kártyái ('idle') nem töltődnek.
       if (pricingState === 'failed') loadPricing();
+      loadInstructorPhoto(); // csak ha a Beállítások már nyitva volt, és a kép nem töltődött be
       if (igState === 'failed') loadInstagramAdmin();
+      // A Naptár egy hete nem töltődött be: a sikertelenül kért hét újra.
+      // Ablak nélkül a loadAdminClasses tölti le, és sikere után rajzolja újra
+      // a Naptárt (különben az ablak kétszer töltődne le).
+      if (calFailed && calendarVisible() && !calRetrying) {
+        if (calFailedMonday) calWeekMonday = new Date(calFailedMonday);
+        if (classStore.hasWindow()) renderCalendar();
+      }
       if (!adminUser) return;
       // Az óratípusok sikeres újratöltése az órák listáját is újratölti.
       if (typesState === 'failed') {
@@ -2326,19 +2534,19 @@
       }
       const visible = igVisibleCount(igTiles.length);
       igItemsList.innerHTML = igTiles.map((t, i) => i === editingIgIndex ? igEditFormHtml(t, i) : `
-        <div class="d-flex align-items-center gap-2 mb-2 p-2 bg-light rounded-3">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2 p-2 bg-light rounded-3">
           <img src="${escapeHtml(t.image)}" class="ig-admin-thumb" alt="">
-          <div class="flex-grow-1 min-w-0">
+          <div class="flex-grow-1 min-w-0" style="flex-basis:8rem">
             <div class="small fw-semibold text-truncate">${i + 1}. ${t.link ? `<a href="${escapeHtml(t.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--sage-700)">${escapeHtml(igLinkLabel(t.link))}</a>` : escapeHtml(igLinkLabel(t.link))}</div>
             ${t.alt ? `<div class="text-muted text-truncate" style="font-size:0.75rem">${escapeHtml(t.alt)}</div>` : ''}
             ${i >= visible ? '<div class="text-muted" style="font-size:0.72rem">Most nem látszik a Rólam oldalon</div>' : ''}
           </div>
-          <div class="d-flex gap-1 flex-shrink-0">
-            ${i > 0 ? `<button type="button" class="ig-move-btn btn btn-sm btn-link text-muted p-0" data-index="${i}" data-dir="-1" title="Előrébb" aria-label="Előrébb">&#9650;</button>` : ''}
-            ${i < igTiles.length - 1 ? `<button type="button" class="ig-move-btn btn btn-sm btn-link text-muted p-0" data-index="${i}" data-dir="1" title="Hátrébb" aria-label="Hátrébb">&#9660;</button>` : ''}
-            <button type="button" class="ig-edit-btn btn btn-sm btn-link p-0" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="Szerkesztés">${PENCIL_ICON}</button>
-            <button type="button" class="ig-del-btn btn btn-sm btn-link text-danger p-0" data-index="${i}" title="Törlés" aria-label="Törlés">
-              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          <div class="d-flex gap-1 flex-shrink-0 ms-auto">
+            ${i > 0 ? `<button type="button" class="ig-move-btn btn btn-sm btn-link btn-icon-tap text-muted p-0" data-index="${i}" data-dir="-1" title="Előrébb" aria-label="${i + 1}. csempe előrébb"><span aria-hidden="true">&#9650;</span></button>` : ''}
+            ${i < igTiles.length - 1 ? `<button type="button" class="ig-move-btn btn btn-sm btn-link btn-icon-tap text-muted p-0" data-index="${i}" data-dir="1" title="Hátrébb" aria-label="${i + 1}. csempe hátrébb"><span aria-hidden="true">&#9660;</span></button>` : ''}
+            <button type="button" class="ig-edit-btn btn btn-sm btn-link btn-icon-tap p-0" style="color:var(--sage-700)" data-index="${i}" title="Szerkesztés" aria-label="${i + 1}. csempe szerkesztése">${PENCIL_ICON}</button>
+            <button type="button" class="ig-del-btn btn btn-sm btn-link btn-icon-tap text-danger p-0" data-index="${i}" title="Törlés" aria-label="${i + 1}. csempe törlése">
+              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
           </div>
         </div>
@@ -2470,24 +2678,64 @@
     });
 
     // ── Tab switching ──────────────────────────────────────
-    const allTabIds = ['classes-tab', 'calendar-tab', 'passes-tab', 'stats-tab'];
-    document.querySelectorAll('#admin-tabs .nav-link').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#admin-tabs .nav-link').forEach(b => {
-          b.classList.remove('active', 'btn-sage');
-          b.classList.add('btn-sage-outline');
-        });
-        btn.classList.add('active', 'btn-sage');
-        btn.classList.remove('btn-sage-outline');
+    // A választott fül a cím végén (#orak, #naptar, #berletek, #statisztika,
+    // #beallitasok): újratöltéskor ugyanaz nyílik meg. Ismeretlen címnél az Órák.
+    const allTabIds = ['classes-tab', 'calendar-tab', 'passes-tab', 'stats-tab', 'settings-tab'];
+    const TAB_HASH = { 'classes-tab': 'orak', 'calendar-tab': 'naptar', 'passes-tab': 'berletek', 'stats-tab': 'statisztika', 'settings-tab': 'beallitasok' };
+    const tabButtons = [...document.querySelectorAll('#admin-tabs [role="tab"]')];
+    let currentTab = 'classes-tab';
 
-        const target = btn.dataset.tab;
-        allTabIds.forEach(id => document.getElementById(id).classList.toggle('hidden', id !== target));
+    function tabFromHash() {
+      let slug = '';
+      try { slug = decodeURIComponent(location.hash.slice(1)); } catch { /* hibás cím: Órák */ }
+      return allTabIds.find(id => TAB_HASH[id] === slug) || 'classes-tab';
+    }
 
-        if (target === 'stats-tab') loadStats('week');
-        if (target === 'calendar-tab') renderCalendar();
-        if (target === 'passes-tab') loadPassesTab();
+    function selectTab(target, { updateHash = true } = {}) {
+      if (!allTabIds.includes(target)) target = 'classes-tab';
+      currentTab = target;
+      tabButtons.forEach(b => {
+        const on = b.dataset.tab === target;
+        b.classList.toggle('active', on);
+        b.classList.toggle('btn-sage', on);
+        b.classList.toggle('btn-sage-outline', !on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+        b.tabIndex = on ? 0 : -1;
       });
+      allTabIds.forEach(id => document.getElementById(id).classList.toggle('hidden', id !== target));
+      if (updateHash) {
+        const hash = '#' + TAB_HASH[target];
+        if (location.hash !== hash) history.replaceState(history.state, '', hash);
+      }
+      if (target === 'calendar-tab') renderCalendar();
+      if (target === 'settings-tab') openSettingsData();
+      loadAdminTabData(target);
+    }
+
+    // A bérletek és a statisztika az admin jogosultságával olvas: a
+    // jogosultság ellenőrzése előtt nem kérjük le (a requireAdmin pótolja).
+    function loadAdminTabData(target) {
+      if (!adminUser) return;
+      if (target === 'stats-tab') loadStats('week');
+      if (target === 'passes-tab') loadPassesTab();
+    }
+
+    tabButtons.forEach(btn => btn.addEventListener('click', () => selectTab(btn.dataset.tab)));
+    // Billentyűzet: a nyilak a fülek között viszik a fókuszt, az Enter vagy a
+    // szóköz nyitja meg (a megnyitás letöltéssel járhat).
+    document.getElementById('admin-tabs').addEventListener('keydown', (e) => {
+      const i = tabButtons.indexOf(document.activeElement);
+      if (i === -1) return;
+      const n = tabButtons.length;
+      const next = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      tabButtons[next].focus();
     });
+    // A cím kézi átírása (vagy vissza-előre lépés) is fület vált. Ismeretlen fülnévnél
+    // az Órák nyílik meg, és a cím is ezt mutatja.
+    const hashNeedsFix = (tab) => !!location.hash && TAB_HASH[tab] !== location.hash.slice(1);
+    window.addEventListener('hashchange', () => { const tab = tabFromHash(); selectTab(tab, { updateHash: hashNeedsFix(tab) }); });
 
     // ── Bérletek tab ───────────────────────────────────────
     let passUsers = [];   // összes user
@@ -2674,14 +2922,24 @@
         if (my !== calendarGen) return;
         console.warn('Naptár betöltése:', err);
         // A rács a korábbi hetet mutatja: a lapozás oda áll vissza, így a
-        // következő koppintás nem ugrik két hetet.
+        // következő koppintás nem ugrik két hetet. A sáv addig látszik, amíg
+        // egy hét be nem töltődik (gomb, visszatérő hálózat, lapozás).
+        const barWasShown = refreshBarShown();
+        calFailed = true;
+        calFailedMonday = new Date(calWeekMonday);
         calWeekMonday = new Date(calShownMonday);
-        showToast('A hét óráit nem sikerült betölteni. Próbáld újra!', 'error', 7000);
+        updateCalendarBar();
+        if (!barWasShown) showToast('A hét óráit nem sikerült betölteni. Próbáld újra!', 'error', 7000);
         return;
       }
       // Gyors lapozásnál csak a legutóbb kért hét rajzolódik ki.
       if (my !== calendarGen) return;
       calShownMonday = new Date(calWeekMonday);
+      if (calFailed) {
+        calFailed = false;
+        calFailedMonday = null;
+        updateCalendarBar();
+      }
 
       const todayStr = calDateStr(new Date());
 
@@ -2812,7 +3070,7 @@
         // egyszer letöltődnek (utána az Órák listájában is látszanak).
         let classesInRange;
         if (range === 'all') {
-          const hadOlder = classStore.olderLoaded();
+          const hadOlder = classStore.olderLoaded() && !classStore.hasDirtyOld?.();
           await classStore.loadOlder();
           if (!hadOlder) rerenderClasses();
           classesInRange = classStore.list();
@@ -2915,7 +3173,8 @@
         // A már 400 px-re kicsinyített képből készül, így a kicsinyítés egy
         // lépésben is szép marad (a Firefox nem ismeri az imageSmoothingQuality-t).
         const avatarURL = await makeAvatarImage(await (await fetch(dataURL)).blob(), 132);
-        document.getElementById('admin-photo-preview').src = dataURL;
+        photoReplaced = true;
+        showPhoto(dataURL);
         await updateUserPhoto(adminUser.uid, dataURL);
         await saveInstructorPhoto(dataURL, avatarURL);
         adminProfile.photoURL = dataURL;
@@ -2962,6 +3221,13 @@
         reader.onerror = () => reject(new Error('Nem sikerült beolvasni'));
         reader.readAsDataURL(file);
       });
+    }
+
+    // A címben megadott fül megnyitása. A modul végén, mert a fülek kezelői
+    // (például a Naptár) a fenti változókat használják.
+    {
+      const initial = tabFromHash();
+      selectTab(initial, { updateHash: hashNeedsFix(initial) });
     }
   </script>
   <script>

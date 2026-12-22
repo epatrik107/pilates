@@ -75,32 +75,43 @@ export function createAdminClassStore({ windowDays = ADMIN_WINDOW_DAYS, now = ne
   // írhatja felül: a lekérés végén a közben frissítettek újra érvényesülnek.
   let refreshSeq = 0;
   const refreshed = new Map(); // id → { seq, cls (null: nincs vagy nem régi) }
-  // Sikertelen refreshOne-ok száma. Ha egy tömeges lekérés közben nő, a
-  // lekérés eredménye nem számít lefedettnek (lehet, hogy az óra előtti állapot).
-  let failCount = 0;
+
+  // „Piszkos" régi napok: egy óra frissítése (refreshOne) nem sikerült, ezért
+  // a nap tárolt órái lehet, hogy elavultak. Nap → a megjelölés sorszáma. A
+  // piszkos nap nem számít lefedettnek: a következő inRange vagy loadOlder
+  // csak ezeket a napokat kéri le újra (nem az összes régi órát). Egy közben
+  // futó lekérés csak a kezdete előtt megjelölt napokat tisztítja meg.
+  const dirty = new Map();
+  let dirtySeq = 0;
 
   const isOld = (date) => !!date && date < windowFrom;
-  const covered = (a, b) => olderLoaded || ranges.some(([x, y]) => x <= a && b <= y);
+  const loadedSpan = (a, b) => olderLoaded || ranges.some(([x, y]) => x <= a && b <= y);
+  const hasDirty = (a, b) => [...dirty.keys()].some(d => a <= d && d <= b);
+  const covered = (a, b) => loadedSpan(a, b) && !hasDirty(a, b);
 
+  // A régi tárba csak betöltött szakaszra eső óra kerül (a piszkos nap is az).
   function setOld(id, cls) {
     old.delete(id);
-    if (cls && isOld(cls.date) && covered(cls.date, cls.date)) old.set(id, cls);
+    if (cls && isOld(cls.date) && loadedSpan(cls.date, cls.date)) old.set(id, cls);
   }
 
   function reapplyRefreshedSince(seq) {
     for (const [id, r] of refreshed) if (r.seq > seq) setOld(id, r.cls);
   }
 
-  // A megadott régi napok többé nem számítanak betöltöttnek: a következő
-  // inRange vagy loadOlder újra lekéri őket, és ha az sem sikerül, hibát ad.
-  function uncover(dates) {
-    const oldDates = dates.filter(isOld);
-    if (!oldDates.length) return;
-    for (let i = ranges.length - 1; i >= 0; i--) {
-      const [x, y] = ranges[i];
-      if (oldDates.some(d => x <= d && d <= y)) ranges.splice(i, 1);
-    }
-    olderLoaded = false;
+  function markDirty(dates) {
+    for (const d of dates) if (isOld(d)) dirty.set(d, ++dirtySeq);
+  }
+
+  // Az a és b közötti napok tiszták, ha a megjelölésük a lekérés kezdete (seq) előtti.
+  function cleanDirty(a, b, seq) {
+    for (const [d, s] of dirty) if (s <= seq && a <= d && d <= b) dirty.delete(d);
+  }
+
+  // Egy régi nap óráinak cseréje a frissen lekértekre.
+  function replaceDays(a, b, list) {
+    for (const [id, cls] of old) if (cls.date >= a && cls.date <= b) old.delete(id);
+    for (const cls of list) old.set(cls.id, cls);
   }
 
   // Az ablak (újra)töltése. Egymás utáni hívásoknál mindig a legutóbbi
@@ -124,26 +135,46 @@ export function createAdminClassStore({ windowDays = ADMIN_WINDOW_DAYS, now = ne
     if (!windowClasses) await loadWindow();
   }
 
+  // Az összes régi óra, egyszer. Ha már betöltődtek, csak a piszkos napok
+  // jönnek le újra. Ha közben egy óra frissítése nem sikerül, a lekérés nem
+  // hibázik: az a nap piszkos lesz, és a lekérés végén (a csatlakozó hívóknak
+  // is) még egyszer lejön, legfeljebb néhány körben, hogy ne lehessen végtelen.
+  let olderPendingDseq = 0; // a futó lekérés indulásakor érvényes jelölési sorszám
   async function loadOlder() {
-    if (olderLoaded) return;
-    if (!olderPending) {
-      const seq = refreshSeq;
-      const fails = failCount;
+    for (let round = 0; round < 3; round++) {
+      if (olderLoaded && !dirty.size) return;
+      if (!olderPending) startOlderFetch();
+      const startedAt = olderPendingDseq;
+      await olderPending;
+      // A lekérés indulása után megjelölt nap a pillanatképben még a régi lehet.
+      if (!olderLoaded || ![...dirty.values()].some(v => v > startedAt)) return;
+    }
+  }
+
+  function startOlderFetch() {
+    const seq = refreshSeq;
+    const dseq = dirtySeq;
+    olderPendingDseq = dseq;
+    if (olderLoaded) {
+      const days = [...dirty.keys()];
+      olderPending = Promise.all(days.map(d => fetchRange(d, d).then(list => [d, list]))).then((results) => {
+        for (const [d, list] of results) {
+          if (dirty.has(d) && dirty.get(d) > dseq) continue; // közben újra piszkos lett
+          replaceDays(d, d, list);
+          cleanDirty(d, d, dseq);
+        }
+        reapplyRefreshedSince(seq);
+      });
+    } else {
       olderPending = fetchBefore(windowFrom).then((list) => {
         old.clear();
         for (const cls of list) old.set(cls.id, cls);
-        if (failCount !== fails) {
-          // Közben egy óra frissítése nem sikerült: ez a lista lehet, hogy nélküle készült.
-          reapplyRefreshedSince(seq);
-          const err = new Error('A korábbi órák betöltése közben egy óra frissítése nem sikerült.');
-          err.code = 'unavailable';
-          throw err;
-        }
         olderLoaded = true;
+        cleanDirty('', lastOldDay, dseq);
         reapplyRefreshedSince(seq);
-      }).finally(() => { olderPending = null; });
+      });
     }
-    await olderPending;
+    olderPending = olderPending.finally(() => { olderPending = null; });
   }
 
   // Az a és b nap közötti órák (archiváltak is). Az ablakon belüli napokra nem
@@ -154,14 +185,13 @@ export function createAdminClassStore({ windowDays = ADMIN_WINDOW_DAYS, now = ne
       const end = b < windowFrom ? b : lastOldDay;
       if (!covered(a, end)) {
         const seq = refreshSeq;
-        const fails = failCount;
+        const dseq = dirtySeq;
         const list = await fetchRange(a, end);
         if (!covered(a, end)) {
-          for (const [id, cls] of old) if (cls.date >= a && cls.date <= end) old.delete(id);
-          for (const cls of list) old.set(cls.id, cls);
-          // Ha közben egy óra frissítése nem sikerült, a szakasz nem számít
-          // betöltöttnek: a következő kirajzolás újra lekéri.
-          if (failCount === fails) ranges.push([a, end]);
+          replaceDays(a, end, list);
+          if (!loadedSpan(a, end)) ranges.push([a, end]);
+          // A közben piszkosnak jelölt nap az marad: a következő kirajzolás újra lekéri.
+          cleanDirty(a, end, dseq);
           reapplyRefreshedSince(seq);
         }
       }
@@ -175,8 +205,8 @@ export function createAdminClassStore({ windowDays = ADMIN_WINDOW_DAYS, now = ne
   // Egy óra módosítása vagy létrehozása után: ha az óra régi napra esik (vagy
   // esett), a tárolt példányát a kiszolgálóról frissíti. Az ablakot a hívó
   // tölti újra. dates: az óra régi és új napja. Eredménye: true, ha sikerült.
-  // Hibánál (például elment a térerő) az óra érintett napjai többé nem
-  // számítanak betöltöttnek: a következő megjelenítés újra lekéri őket, és ha
+  // Hibánál (például elment a térerő) az óra érintett napjai piszkosak lesznek:
+  // a következő megjelenítés újra lekéri őket (csak ezeket a napokat), és ha
   // az sem sikerül, látható hibát ad. Így nem marad csendben egy hiányos hét,
   // amely miatt Szonja újra létrehozná a már elmentett órát. A hívó jelez.
   async function refreshOne(id, dates = []) {
@@ -185,8 +215,7 @@ export function createAdminClassStore({ windowDays = ADMIN_WINDOW_DAYS, now = ne
       fresh = await getClassById(id, { fromServer: true });
     } catch (err) {
       console.warn('Az óra frissítése nem sikerült:', err.message);
-      failCount++;
-      uncover([...dates, old.get(id)?.date].filter(Boolean));
+      markDirty([...dates, old.get(id)?.date].filter(Boolean));
       return false;
     }
     refreshed.set(id, { seq: ++refreshSeq, cls: fresh });
@@ -204,6 +233,8 @@ export function createAdminClassStore({ windowDays = ADMIN_WINDOW_DAYS, now = ne
     refreshOne,
     hasWindow: () => windowClasses !== null,
     olderLoaded: () => olderLoaded,
+    // Van-e piszkos régi nap (egy óra frissítése nem sikerült): a loadOlder ezeket újra lekéri.
+    hasDirtyOld: () => dirty.size > 0,
     olderClasses: () => (olderLoaded ? [...old.values()].sort(byDateTime) : []),
     // Az Órák listája: az ablak, és ha már betöltődtek, a régebbi órák is.
     // A Naptárból egyenként lekért régi hetek itt nem jelennek meg, így a

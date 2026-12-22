@@ -21,13 +21,14 @@ export function formatDate(dateStr) {
 
 // ── Visszairányítás belépés után (login.html?next=...) ──────
 // Csak a saját, felsorolt oldalak engedélyezettek, opcionális ?tipus= és
-// #ora- résszel. Minden más (külső cím, //, \, javascript:, kódolt érték,
-// nagybetű, túl hosszú szöveg) az index.html lesz.
+// #ora- résszel, vagy a felsorolt horgonyokkal (például az admin füleivel).
+// Minden más (külső cím, //, \, javascript:, kódolt érték, nagybetű, túl
+// hosszú szöveg) az index.html lesz.
 const NEXT_PAGES = new Set([
   'index.html', 'bookings.html', 'profile.html', 'admin.html', 'prices.html',
   'class-types.html', 'faq.html', 'about.html', 'hot-pilates.html'
 ]);
-const NEXT_RE = /^([a-z-]+\.html)(\?tipus=[a-z0-9-]{1,40})?(#(?:ora-[A-Za-z0-9_-]{1,64}|notification-section|birthday-section))?$/;
+const NEXT_RE = /^([a-z-]+\.html)(\?tipus=[a-z0-9-]{1,40})?(#(?:ora-[A-Za-z0-9_-]{1,64}|notification-section|birthday-section|orak|naptar|berletek|statisztika|beallitasok))?$/;
 
 export function safeNextPath(raw) {
   if (typeof raw !== 'string' || raw.length > 200) return 'index.html';
