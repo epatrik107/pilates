@@ -212,10 +212,13 @@
   </main>
 
   <footer class="border-top py-4 mt-5">
-    <div class="container text-center small text-muted">
-      &copy; 2026 Balance Studio. Minden jog fenntartva.
-      &middot; <a href="privacy.html" class="text-sage">Adatvédelem</a>
-      &middot; <a href="terms.html" class="text-sage">ÁSZF</a>
+    <div class="container text-center text-muted small">
+      <ul class="footer-links">
+        <li><a href="privacy.html" class="text-sage">Adatvédelem</a></li>
+        <li><a href="terms.html" class="text-sage">Házirend</a></li>
+        <li><a href="https://www.google.com/maps?cid=14158521812655912157" class="text-sage" target="_blank" rel="noopener noreferrer">Értékelj minket a Google-ön<span class="visually-hidden"> (új lapon nyílik meg)</span></a></li>
+      </ul>
+      <div>&copy; 2026 Balance Studio. Minden jog fenntartva.</div>
     </div>
   </footer>
 
@@ -270,7 +273,7 @@
         showBirthdayEmailToggle(profile.birthdayEmailOptOut !== true);
       }
       if (location.hash === '#birthday-section') {
-        birthdaySection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        birthdaySection.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
       }
 
       // Show verification banner if email not verified

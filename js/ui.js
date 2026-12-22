@@ -58,40 +58,76 @@ export function showToast(message, type = 'success') {
     container.id = 'toast-container';
     document.body.appendChild(container);
   }
+  // Képernyőolvasónak: az értesítések felolvasódnak.
+  container.setAttribute('aria-live', 'polite');
 
-  const bgMap = { success: 'bg-success', error: 'bg-danger', info: 'bg-info', warning: 'bg-warning text-dark' };
+  const known = ['success', 'error', 'info', 'warning'];
+  const kind = known.includes(type) ? type : 'info';
   const toast = document.createElement('div');
-  toast.className = `alert ${bgMap[type] || 'bg-info'} text-white py-2 px-3 rounded shadow-sm small fw-medium`;
-  toast.style.cssText = 'transform:translateX(120%);opacity:0;transition:all 0.3s';
+  toast.className = `alert toast-msg toast-${kind} py-2 px-3 rounded shadow-sm small fw-medium`;
   toast.textContent = message;
   container.appendChild(toast);
 
-  requestAnimationFrame(() => { toast.style.transform = 'translateX(0)'; toast.style.opacity = '1'; });
+  requestAnimationFrame(() => toast.classList.add('is-shown'));
   setTimeout(() => {
-    toast.style.transform = 'translateX(120%)'; toast.style.opacity = '0';
+    toast.classList.remove('is-shown');
     setTimeout(() => toast.remove(), 300);
   }, 3500);
 }
 
 // ── Confirmation modal ──────────────────────────────────────
+// Promise<boolean>: igen = true, mégse / Escape / a háttérre kattintás = false.
+// Az ablak bent tartja a fókuszt (Tab, Shift+Tab), nyitáskor a „Mégse” gombra
+// kerül (a biztonságosabb válasz), záráskor a fókusz oda tér vissza, ahonnan nyitották.
+let confirmSeq = 0;
 export function showConfirm(message) {
   return new Promise((resolve) => {
+    const opener = document.activeElement;
+    const id = `confirm-${++confirmSeq}`;
     const overlay = document.createElement('div');
     overlay.className = 'modal-backdrop-custom';
     overlay.innerHTML = `
-      <div class="bg-white rounded-3 shadow-lg p-4" style="max-width:400px;width:100%">
-        <p class="mb-4">${escapeHtml(message)}</p>
+      <div class="bg-white rounded-3 shadow-lg p-4 confirm-dialog" role="alertdialog" aria-modal="true"
+           aria-describedby="${id}-text" tabindex="-1">
+        <p class="mb-4" id="${id}-text">${escapeHtml(message)}</p>
         <div class="d-flex justify-content-end gap-2">
-          <button id="confirm-no" class="btn btn-outline-secondary btn-sm">Mégse</button>
-          <button id="confirm-yes" class="btn btn-danger btn-sm">Igen</button>
+          <button type="button" id="confirm-no" class="btn btn-outline-secondary btn-sm">Mégse</button>
+          <button type="button" id="confirm-yes" class="btn btn-danger btn-sm">Igen</button>
         </div>
       </div>`;
     document.body.appendChild(overlay);
 
-    const close = (val) => { overlay.remove(); resolve(val); };
-    overlay.querySelector('#confirm-yes').onclick = () => close(true);
-    overlay.querySelector('#confirm-no').onclick  = () => close(false);
+    const dialog = overlay.querySelector('.confirm-dialog');
+    const noBtn = overlay.querySelector('#confirm-no');
+    const yesBtn = overlay.querySelector('#confirm-yes');
+    // A háttér (és a rajta kívüli tartalom) a képernyőolvasó elől rejtve, amíg nyitva az ablak.
+    const hidden = [...document.body.children].filter(el => el !== overlay && !el.hasAttribute('inert'));
+    hidden.forEach(el => el.setAttribute('inert', ''));
+
+    let done = false;
+    const close = (val) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey, true);
+      hidden.forEach(el => el.removeAttribute('inert'));
+      overlay.remove();
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+      resolve(val);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); return; }
+      if (e.key !== 'Tab') return;
+      const items = [noBtn, yesBtn];
+      const i = items.indexOf(document.activeElement);
+      e.preventDefault();
+      if (e.shiftKey) items[i <= 0 ? items.length - 1 : i - 1].focus();
+      else items[i === -1 || i === items.length - 1 ? 0 : i + 1].focus();
+    };
+    document.addEventListener('keydown', onKey, true);
+    yesBtn.onclick = () => close(true);
+    noBtn.onclick  = () => close(false);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(false); });
+    noBtn.focus();
   });
 }
 

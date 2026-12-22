@@ -85,10 +85,13 @@
   </main>
 
   <footer class="border-top py-4 mt-5">
-    <div class="container text-center small text-muted">
-      &copy; 2026 Balance Studio. Minden jog fenntartva.
-      &middot; <a href="privacy.html" class="text-sage">Adatvédelem</a>
-      &middot; <a href="terms.html" class="text-sage">ÁSZF</a>
+    <div class="container text-center text-muted small">
+      <ul class="footer-links">
+        <li><a href="privacy.html" class="text-sage">Adatvédelem</a></li>
+        <li><a href="terms.html" class="text-sage">Házirend</a></li>
+        <li><a href="https://www.google.com/maps?cid=14158521812655912157" class="text-sage" target="_blank" rel="noopener noreferrer">Értékelj minket a Google-ön<span class="visually-hidden"> (új lapon nyílik meg)</span></a></li>
+      </ul>
+      <div>&copy; 2026 Balance Studio. Minden jog fenntartva.</div>
     </div>
   </footer>
 
@@ -234,7 +237,7 @@
                 <div class="d-flex align-items-center gap-2 flex-shrink-0 align-self-start">
                   ${!hasCalEvent
                     ? isGoogleCalendarAPIConfigured()
-                      ? `<button type="button" class="gcal-sync-btn btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                      ? `<button type="button" class="gcal-sync-btn btn btn-sm btn-sage-outline d-inline-flex align-items-center gap-1"
                                  data-booking-id="${escapeHtml(b.id)}"
                                  data-class-title="${escapeHtml(b.classTitle)}"
                                  data-class-date="${escapeHtml(b.classDate)}"
@@ -247,7 +250,7 @@
                           ${calIcon} Naptár
                         </button>`
                       : `<a href="${gcalUrl}" target="_blank" rel="noopener"
-                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                            class="btn btn-sm btn-sage-outline d-inline-flex align-items-center gap-1"
                             title="Hozzáadás a Google Naptárhoz">
                           ${calIcon} Naptár
                         </a>`

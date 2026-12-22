@@ -14,6 +14,7 @@
   --sage-800: #3f2b17;
   --sage-900: #2a1a0a;
   --cream:    #fdf8f2;
+  --btn-sage-fg: #fff;
   --bs-body-bg: var(--cream);
   --bs-body-font-family: 'Inter', system-ui, sans-serif;
 }
@@ -28,7 +29,7 @@ h1, h2, h3, .font-display { font-family: 'Cormorant Garamond', Georgia, serif; }
 .navbar-brand { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700; color: var(--sage-700) !important; }
 .nav-link { color: #555 !important; font-weight: 500; font-size: 0.9rem; transition: color 0.2s; }
 .nav-link:hover, .nav-link.active { color: var(--sage-700) !important; }
-.nav-link.btn-sage { background: var(--sage-600); color: #fff !important; border-radius: 0.5rem; padding: 0.4rem 1rem !important; }
+.nav-link.btn-sage { background: var(--sage-600); color: var(--btn-sage-fg) !important; border-radius: 0.5rem; padding: 0.4rem 1rem !important; }
 .nav-link.btn-sage:hover { background: var(--sage-700); }
 
 /* Aktuális oldal: nem csak színnel, félkövér és aláhúzott is */
@@ -83,9 +84,17 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
 }
 
 /* ── Buttons ─────────────────────────────────────────────── */
-.btn-sage { background: var(--sage-600); color: #fff; border: none; border-radius: 0.6rem; font-weight: 500; }
-.btn-sage:hover { background: var(--sage-700); color: #fff; }
-.btn-sage:disabled { opacity: 0.5; }
+.btn-sage {
+  /* A felirat színe minden állapotban a --btn-sage-fg (világosban fehér, sötétben
+     sötét, mert a fehér a sötét mód #c4a070 hátterén csak 2,44:1). */
+  --bs-btn-color: var(--btn-sage-fg); --bs-btn-hover-color: var(--btn-sage-fg);
+  --bs-btn-active-color: var(--btn-sage-fg); --bs-btn-disabled-color: var(--btn-sage-fg);
+  background: var(--sage-600); color: var(--btn-sage-fg); border: none; border-radius: 0.6rem; font-weight: 500;
+}
+.btn-sage:hover, .btn-sage:focus, .btn-sage:active { background: var(--sage-700); color: var(--btn-sage-fg); }
+.btn-sage:disabled { opacity: 0.5; color: var(--btn-sage-fg); }
+/* A Bootstrap szürke körvonalas gombjának felirata (#6c757d) a krém háttéren csak 4,44:1 */
+.btn-outline-secondary { --bs-btn-color: #495057; }
 .btn-sage-outline { border: 1px solid var(--sage-300); color: var(--sage-700); background: transparent; border-radius: 0.6rem; font-weight: 500; }
 .btn-sage-outline:hover { background: var(--sage-50); color: var(--sage-700); }
 
@@ -158,7 +167,7 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
 }
 /* A Bootstrap .btn:focus-visible a hover-színeket adná (a saját gombjainknál
    átlátszó hátteret): a fókuszált gomb ne nézzen ki másik állapotnak. */
-.btn-sage.schedule-action-btn:focus-visible { background: var(--sage-600); color: #fff; border-color: transparent; }
+.btn-sage.schedule-action-btn:focus-visible { background: var(--sage-600); color: var(--btn-sage-fg); border-color: transparent; }
 .btn-sage-outline.schedule-action-btn:focus-visible, .btn-sage-outline.filter-chip:focus-visible,
 .btn-sage-outline.intro-link:focus-visible, .btn-sage-outline.schedule-details-link:focus-visible { color: var(--sage-700); border-color: var(--sage-300); }
 .schedule-login-wl:focus-visible { background: var(--bs-body-bg); }
@@ -339,7 +348,32 @@ html[data-auth="in"] body:not(.auth-page) [data-nav-guest] { display: none !impo
 .hero-gradient { background: linear-gradient(135deg, var(--sage-50) 0%, #f0e4d2 50%, var(--cream) 100%); }
 
 /* ── Toast ───────────────────────────────────────────────── */
-#toast-container { position: fixed; top: 1rem; right: 1rem; z-index: 9999; display: flex; flex-direction: column; gap: 0.5rem; }
+#toast-container {
+  position: fixed; top: 1rem; right: 1rem; left: 1rem; z-index: 9999;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;
+  pointer-events: none;
+}
+.toast-msg {
+  max-width: min(100%, 24rem); margin: 0; border: 0; pointer-events: auto;
+  overflow-wrap: anywhere;
+  transform: translateX(120%); opacity: 0; transition: transform .3s, opacity .3s;
+}
+.toast-msg.is-shown { transform: translateX(0); opacity: 1; }
+/* Egyszínű, kontrasztos háttér: fehér felirat legalább 6,4:1, a figyelmeztetés sötét felirata 11,7:1 */
+.toast-success { background: #146c43; color: #fff; }
+.toast-error   { background: #b02a37; color: #fff; }
+.toast-info    { background: #055160; color: #fff; }
+.toast-warning { background: #ffda6a; color: #2b2100; }
+@media (max-width: 575.98px) {
+  /* Telefonon alul, középen, a sütisáv és a tipp fölött; nem lóg ki a képernyőről */
+  #toast-container {
+    top: auto; bottom: calc(1rem + env(safe-area-inset-bottom, 0px) + var(--cookie-banner-h, 0px) + var(--install-tip-h, 0px));
+    align-items: center;
+  }
+  .toast-msg { transform: translateY(150%); }
+  .toast-msg.is-shown { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) { .toast-msg { transition: opacity .01s; transform: none !important; } }
 
 /* ── Animations ──────────────────────────────────────────── */
 @keyframes fadeInUp {
@@ -464,7 +498,7 @@ a.text-sage:hover { color: var(--sage-700); }
 }
 
 /* ── Admin tabs ──────────────────────────────────────────── */
-#admin-tabs .nav-link.active { background: var(--sage-600) !important; color: #fff !important; border-color: var(--sage-600) !important; }
+#admin-tabs .nav-link.active { background: var(--sage-600) !important; color: var(--btn-sage-fg) !important; border-color: var(--sage-600) !important; }
 
 /* ── Admin calendar ─────────────────────────────────────── */
 .admin-calendar-wrap { --cal-row-h: 48px; --cal-time-w: 2.8rem; }
@@ -557,6 +591,7 @@ a.text-sage:hover { color: var(--sage-700); }
   --sage-800: #e8d5be;
   --sage-900: #f5ece0;
   --cream:    #121010;
+  --btn-sage-fg: #1a1510;
   --bs-body-bg: #121010;
   --bs-body-color: #e0d8d0;
   --bs-body-font-family: 'Inter', system-ui, sans-serif;
@@ -608,7 +643,7 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .border-bottom,
 [data-theme="dark"] .border-top { border-color: #3d3020 !important; }
 
-[data-theme="dark"] .text-muted { color: #8a7a6a !important; }
+[data-theme="dark"] .text-muted { color: #a89886 !important; }
 [data-theme="dark"] .text-dark { color: #e0d8d0 !important; }
 [data-theme="dark"] .text-secondary { color: #9a8a7a !important; }
 
@@ -631,7 +666,7 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .cookie-banner-inner p { color: #cfc3b5; }
 
 [data-theme="dark"] .table { --bs-table-color: #e0d8d0; --bs-table-bg: transparent; --bs-table-hover-bg: #2a2018; }
-[data-theme="dark"] .table th { color: #8a7a6a; }
+[data-theme="dark"] .table th { color: #a89886; }
 
 [data-theme="dark"] .avatar-circle { background: var(--sage-300); color: var(--sage-700); }
 [data-theme="dark"] .alert-sage { background: #1a1510; border-color: #3d3020; color: var(--sage-700); }
@@ -647,7 +682,7 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .bg-success.bg-opacity-10 { background-color: rgba(25, 135, 84, 0.15) !important; }
 [data-theme="dark"] .bg-danger.bg-opacity-10 { background-color: rgba(220, 53, 69, 0.15) !important; }
 
-[data-theme="dark"] details summary { color: #8a7a6a; }
+[data-theme="dark"] details summary { color: #a89886; }
 
 [data-theme="dark"] .hero-gradient { background: linear-gradient(135deg, #1a1510 0%, #2a2018 50%, #121010 100%); }
 [data-theme="dark"] .border-white { border-color: #3d3020 !important; }
@@ -658,7 +693,7 @@ footer a { text-decoration: underline; text-underline-offset: 3px; }
 /* ── Instagram csempe (Rólam oldal) ──────────────────────── */
 /* Mindig 3 oszlop, mint egy Instagram-profil. Telefonon kis hézag,
    gépen (768px felett) nagyobb hézag, és legfeljebb 36rem széles, hogy ne legyen túl nagy. */
-.ig-eyebrow { font-size: .72rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--sage-500); }
+.ig-eyebrow { font-size: .72rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--sage-600); }
 .ig-handle { color: var(--sage-700); text-decoration: none; font-weight: 500; }
 .ig-handle:hover, .ig-handle:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -724,3 +759,124 @@ body.has-install-tip { padding-bottom: var(--install-tip-h, 0px); }
 [data-theme="dark"] #install-tip { background: rgba(18, 16, 16, 0.98); border-top-color: #3d3020; }
 [data-theme="dark"] .install-tip-text { color: #e0d8d0; }
 [data-theme="dark"] .install-tip-close:hover { background: #2a2018; }
+
+/* ═══════════════════════════════════════════════════════════
+   2. csomag: érintési célok (M4), sötét mód (M6), belépés (M7),
+   GYIK (A4), megerősítő ablak (A5), kontraszt (A2)
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── Sötét mód: logó, menügomb, gombfeliratok (M6, A2) ───── */
+/* A logó egyszínű barna (#5e4229), sötét fejlécen világos, meleg árnyalatúra cseréljük. */
+[data-theme="dark"] img[src$="logo.svg"] { filter: brightness(0) invert(.82) sepia(.45); }
+[data-theme="dark"] .navbar {
+  --bs-navbar-toggler-icon-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%28232, 213, 190, 0.95%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+  --bs-navbar-toggler-border-color: rgba(232, 213, 190, .45);
+}
+/* A menü „Regisztráció” gombja sötétben: sötét felirat a világos barnán (7,4:1) */
+@media (min-width: 768px) {
+  [data-theme="dark"] .nav-link.btn-sage,
+  [data-theme="dark"] .nav-link.btn-sage:hover,
+  [data-theme="dark"] .nav-link.btn-sage.active,
+  [data-theme="dark"] .navbar .nav-link.btn-sage[aria-current="page"] { color: var(--btn-sage-fg) !important; }
+}
+[data-theme="dark"] .btn-check:checked + .btn.day-chip:hover,
+[data-theme="dark"] .btn-check:checked + .btn.filter-chip:hover { color: var(--btn-sage-fg); }
+
+/* ── Jelölőnégyzetek a barna palettából (M6) ──────────────── */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--sage-600); }
+.form-check-input:checked { background-color: var(--sage-600); border-color: var(--sage-600); }
+.form-check-input:focus { border-color: var(--sage-400); box-shadow: 0 0 0 .2rem rgba(125, 90, 60, .25); }
+/* Sötétben a pipa is sötét, különben a világos barnán csak 2,4:1 */
+[data-theme="dark"] .form-check-input[type="checkbox"]:not([role="switch"]):checked {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%231a1510' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
+}
+
+/* ── Figyelmeztető doboz palettaszínekkel (M6) ────────────── */
+/* Világosban #3f2b17 a #f5ece0 háttéren (11:1), sötétben #e8d5be a #2a2018 háttéren. */
+.callout-note {
+  background: var(--sage-100); color: var(--sage-800);
+  border: 1px solid var(--sage-300); border-left: 4px solid var(--sage-500);
+  padding: .75rem 1rem; border-radius: .375rem;
+}
+
+/* ── Belépés és regisztráció (M6, M7, A2) ─────────────────── */
+.auth-card { --auth-card-bg: var(--bs-card-bg); }
+[data-theme="dark"] .auth-card { --auth-card-bg: #1e1a16; }
+.auth-title { font-family: 'Inter', system-ui, sans-serif; font-size: .875rem; font-weight: 400; color: var(--sage-600); margin: .5rem 0 0; }
+.auth-soft { color: var(--sage-600); }
+/* A belépés oldalon a szkript az űrlap elé szúrja az értesítéseket: ezek a Google-gomb fölött jelennek meg. */
+.auth-flow { display: flex; flex-direction: column; }
+.auth-flow > .alert { order: -2; }
+.auth-flow > .social-login { order: -1; }
+/* „vagy” elválasztó: két vonal és a szöveg, hátterezett doboz nélkül */
+.auth-or { display: flex; align-items: center; gap: .75rem; margin: 1.25rem 0; color: var(--sage-600); font-size: .875rem; }
+.auth-or::before, .auth-or::after { content: ''; flex: 1 1 auto; border-top: 1px solid var(--sage-200); }
+/* Jelszó-visszaállításkor a belépési űrlap rejtve van, a Google-gomb is */
+.auth-card:has(#login-form.d-none) .social-login { display: none; }
+.input-group .pw-toggle { min-width: 44px; min-height: 44px; justify-content: center; }
+.input-group .pw-toggle:focus-visible { outline: 2px solid var(--sage-700); outline-offset: -2px; }
+
+/* ── Lábléc (F8, M4) ──────────────────────────────────────── */
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1.25rem; list-style: none; padding: 0; margin: .25rem 0 .5rem; }
+@media (max-width: 575.98px) {
+  .footer-links { flex-direction: column; align-items: stretch; gap: 0; }
+  .footer-links a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: .5rem 1rem; }
+}
+
+/* ── Rólam (M9) ───────────────────────────────────────────── */
+.about-gap { margin-bottom: 1.5rem; }
+
+/* ── GYIK: összecsukható kérdések (A4) ────────────────────── */
+.faq-item { border-bottom: 1px solid var(--sage-200); }
+.faq-item:last-child { border-bottom: 0; }
+.faq-item summary {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  min-height: 44px; padding: .5rem 0; cursor: pointer; list-style: none; border-radius: .375rem;
+}
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after {
+  content: ''; flex: 0 0 auto; width: .6rem; height: .6rem; margin-right: .25rem;
+  border-right: 2px solid var(--sage-600); border-bottom: 2px solid var(--sage-600);
+  transform: rotate(45deg) translateY(-2px);
+}
+.faq-item[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+.faq-item summary:focus-visible { outline: 2px solid var(--sage-700); outline-offset: 2px; }
+.faq-item summary h2 { margin: 0; }
+.faq-item .faq-answer { padding: 0 0 1.25rem; }
+.faq-item[id] { scroll-margin-top: 6rem; }
+.faq-contact-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+@media (max-width: 575.98px) { .faq-contact-actions { flex-direction: column; } }
+
+/* ── Megerősítő ablak (A5, showConfirm) ───────────────────── */
+.confirm-dialog { max-width: 400px; width: 100%; }
+.confirm-dialog:focus { outline: none; }
+.confirm-dialog .btn { min-height: 44px; min-width: 5.5rem; }
+
+/* ── Érintési célok mobilon: legalább 44 px (M4) ──────────── */
+@media (max-width: 767.98px) {
+  body:not(.admin-page) .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  body:not(.admin-page) .form-control,
+  body:not(.admin-page) .form-select { min-height: 44px; }
+  /* „Maradjak bejelentkezve”, hozzájárulás: a teljes sor kattintható, 44 px magas */
+  body:not(.admin-page) .form-check { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding-left: 0; }
+  body:not(.admin-page) .form-check .form-check-input { float: none; margin: 0; flex: 0 0 auto; }
+  body:not(.admin-page) .form-check:not(.form-switch) .form-check-input { width: 1.25rem; height: 1.25rem; }
+  body:not(.admin-page) .form-check .form-check-label { flex: 1 1 auto; display: block; padding: .75rem 0; }
+  .navbar-brand { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* ── Csökkentett mozgás (A5) ──────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
+/* Sötétben a dátumválasztó naptár ikonja is világos */
+[data-theme="dark"] input[type="date"] { color-scheme: dark; }
+/* Bootstrap sárga szövege (#ffc107) a krém háttéren csak 1,5:1 (Foglalásaim: „Lemondás már nem lehetséges”) */
+.text-warning { color: #7a4f00 !important; }
+[data-theme="dark"] .text-warning { color: #ffda6a !important; }
+/* Bootstrap piros (#dc3545) szövege a krém háttéren 4,3:1, sötétben 3,8:1; a kék „Tag” jelvény 3,4:1 */
+.text-danger { color: #b02a37 !important; }
+[data-theme="dark"] .text-danger { color: #ea868f !important; }
+.btn-outline-danger { --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37; }
+[data-theme="dark"] .btn-outline-danger { --bs-btn-color: #ea868f; --bs-btn-border-color: #ea868f; --bs-btn-hover-bg: #ea868f; --bs-btn-hover-border-color: #ea868f; --bs-btn-hover-color: #1a1510; }
+.badge.text-primary { color: #0a58ca !important; }
