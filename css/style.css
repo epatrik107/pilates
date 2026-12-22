@@ -371,9 +371,16 @@ html:not([data-auth="in"]) [data-nav-user] { display: none !important; }
 .badge-moved { background: #fff3cd; color: #664d03; }
 [data-theme="dark"] .badge-cancelled { background: #4a1f24; color: #f8c4c9; }
 [data-theme="dark"] .badge-moved { background: #3f3210; color: #ffda6a; }
-/* Admin órák listája: az archivált sor halvány, de az állapotjelvény és a
-   visszaállítás gomb olvasható marad. */
-.admin-row-archived h3, .admin-row-archived p, .admin-row-archived .admin-row-dim { opacity: .5; }
+/* Admin órák listája: az archivált sort nem halványítás jelzi (az 2,2-4,0:1
+   kontrasztot adott), hanem a szaggatott keret és az állapotjelvény, ahogy a
+   „Ma" blokkban. A lemondott óra neve áthúzott. A szöveg legalább 4,5:1. */
+.admin-row-archived { background: transparent; border: 1px dashed var(--sage-400) !important; border-radius: .5rem; margin: .25rem .375rem; }
+.admin-row-archived h3 { color: #5a524b !important; }
+.admin-row-archived.is-cancelled h3 { text-decoration: line-through; }
+[data-theme="dark"] .admin-row-archived h3 { color: #b8aa9a !important; }
+/* Bérlet nélküli vendég jelvénye: a halvány szürke 3,3:1 (sötétben 3,9:1) volt. */
+.badge-nopass { background: #e9ecef; color: #495057; }
+[data-theme="dark"] .badge-nopass { background: #3a3028; color: #d8ccbe; }
 .booking-moved-note { color: #5c3d2e; overflow-wrap: anywhere; }
 [data-theme="dark"] .booking-moved-note { color: #e0d8d0; }
 
@@ -458,6 +465,79 @@ html:not([data-auth="in"]) [data-nav-user] { display: none !important; }
     width: 100%; justify-content: flex-end;
   }
 }
+
+/* Hét másolása: az előnézet szövege (mi fog történni). */
+.clone-preview { color: var(--sage-800); font-weight: 500; min-height: 1.5em; }
+.clone-preview:empty { display: none; }
+/* A másolandó órák: soronként „hétfő 09:30 Talaj pilates", legfeljebb 12 sor. */
+.clone-preview-list { list-style: none; padding: 0; margin: -.5rem 0 1rem; color: var(--sage-800); font-size: .8125rem; line-height: 1.35; }
+.clone-preview-list[hidden] { display: none; }
+.clone-preview-list li { overflow-wrap: anywhere; }
+/* A Hét másolása ablak a képernyő magasságáig nőhet (a lista miatt), azon túl belül görget. */
+.clone-modal-inner { max-height: calc(100vh - 1.5rem); overflow-y: auto; }
+@supports (max-height: 1dvh) { .clone-modal-inner { max-height: calc(100dvh - 1.5rem); } }
+/* Az Órák lista „Korábbi órák" lenyitója: legalább 44 px magas érintési cél. */
+.admin-past-classes > summary { min-height: 44px; padding: .5rem 0; }
+/* ── Résztvevők ablaka (AD2, AD3) ─────────────────────────── */
+/* Soronként két sor: fent a vendég (név, e-mail, jelvények) és jobbra az
+   eltávolítás; lent a jelenlét két szöveges gombja és jobbra a bérlet gombja.
+   Minden érintési cél legalább 44 px, a szöveg legalább 4,5:1 mindkét módban,
+   a zöldes és a pirosas sorháttéren is. */
+.p-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
+.p-summary { display: flex; flex-wrap: wrap; gap: .25rem .75rem; font-weight: 500; }
+.p-summary[hidden], #mark-all-attended[hidden] { display: none !important; }
+.p-list { list-style: none; padding: 0; margin: 0; }
+.p-row { padding: .5rem; margin-bottom: .5rem; border-radius: .75rem; background: #f6f4f1; border: 1px solid transparent; }
+.p-row.is-attended { background: #e6f2ec !important; border-color: #b7dbc8; }
+.p-row.is-noshow { background: #fbe9eb !important; border-color: #f0c0c5; }
+.p-row-head { display: flex; align-items: flex-start; gap: .5rem; }
+.p-num { flex: 0 0 1.75rem; height: 1.75rem; margin-top: .125rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; font-weight: 700; background: var(--sage-100); color: var(--sage-800); }
+.p-who { flex: 1 1 auto; min-width: 0; }
+.p-name { margin: 0; font-weight: 700; font-size: .9375rem; color: #2d3436; overflow-wrap: anywhere; }
+.p-email { margin: 0; font-size: .8125rem; color: #5a524b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin-top: .25rem; font-size: .75rem; }
+.p-remove { flex: 0 0 auto; margin: -.375rem -.375rem 0 0; color: #5a524b; }
+.p-remove:hover, .p-remove:focus-visible { color: #b02a37; }
+.p-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; margin-top: .5rem; }
+.p-attend { display: flex; gap: .375rem; min-width: 0; }
+.btn-attend {
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: .25rem;
+  padding: .25rem .5rem; font-size: .875rem; font-weight: 600; border-width: 2px; border-radius: .5rem; white-space: nowrap;
+  --bs-btn-bg: #fff;
+}
+.btn-attend-yes { --bs-btn-color: #146c43; --bs-btn-border-color: #146c43; --bs-btn-hover-color: #146c43; --bs-btn-hover-bg: #eef7f2; --bs-btn-hover-border-color: #146c43; --bs-btn-active-color: #fff; --bs-btn-active-bg: #146c43; --bs-btn-active-border-color: #146c43; }
+.btn-attend-no { --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37; --bs-btn-hover-color: #b02a37; --bs-btn-hover-bg: #fdf0f1; --bs-btn-hover-border-color: #b02a37; --bs-btn-active-color: #fff; --bs-btn-active-bg: #b02a37; --bs-btn-active-border-color: #b02a37; }
+.btn-attend-yes[aria-pressed="true"] { --bs-btn-color: #fff; --bs-btn-bg: #146c43; --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #146c43; }
+.btn-attend-no[aria-pressed="true"] { --bs-btn-color: #fff; --bs-btn-bg: #b02a37; --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #b02a37; }
+.p-pass-action { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .375rem; }
+.p-pass-action:empty { display: none; }
+/* „Bérlet −1": sötét szöveg világos borostyán alapon (a btn-outline-warning sárga szövege 1,6:1 volt). */
+.btn-pass-use { min-height: 44px; padding: .25rem .625rem; font-size: .875rem; font-weight: 600; border-width: 2px; border-radius: .5rem; white-space: nowrap;
+  --bs-btn-color: #2b2100; --bs-btn-bg: #fff3cd; --bs-btn-border-color: #997404; --bs-btn-hover-color: #2b2100; --bs-btn-hover-bg: #ffe69c; --bs-btn-hover-border-color: #997404; --bs-btn-active-color: #2b2100; --bs-btn-active-bg: #ffe69c; --bs-btn-active-border-color: #997404; --bs-btn-disabled-color: #2b2100; --bs-btn-disabled-bg: #fff3cd; --bs-btn-disabled-border-color: #997404; }
+.p-deducted { display: inline-flex; align-items: center; gap: .25rem; font-size: .8125rem; font-weight: 600; color: #146c43; }
+.p-saving { font-size: .75rem; font-weight: 500; color: #5a524b; }
+.p-saving:empty { display: none; }
+[data-theme="dark"] .p-row { background: #2a2018; }
+[data-theme="dark"] .p-row.is-attended { background: #1c2d22 !important; border-color: #2f5a41; }
+[data-theme="dark"] .p-row.is-noshow { background: #35191d !important; border-color: #6a2f36; }
+[data-theme="dark"] .p-num { background: #3d3020; color: #e8d5be; }
+[data-theme="dark"] .p-name { color: #e0d8d0; }
+[data-theme="dark"] .p-email,
+[data-theme="dark"] .p-saving,
+[data-theme="dark"] .p-remove { color: #b8aa9a; }
+[data-theme="dark"] .p-remove:hover, [data-theme="dark"] .p-remove:focus-visible { color: #ea868f; }
+[data-theme="dark"] .btn-attend { --bs-btn-bg: #1e1a16; }
+[data-theme="dark"] .btn-attend-yes { --bs-btn-color: #75b798; --bs-btn-border-color: #75b798; --bs-btn-hover-color: #75b798; --bs-btn-hover-bg: #1e1a16; --bs-btn-hover-border-color: #75b798; --bs-btn-active-color: #1a1510; --bs-btn-active-bg: #75b798; --bs-btn-active-border-color: #75b798; }
+[data-theme="dark"] .btn-attend-no { --bs-btn-color: #ea868f; --bs-btn-border-color: #ea868f; --bs-btn-hover-color: #ea868f; --bs-btn-hover-bg: #1e1a16; --bs-btn-hover-border-color: #ea868f; --bs-btn-active-color: #1a1510; --bs-btn-active-bg: #ea868f; --bs-btn-active-border-color: #ea868f; }
+[data-theme="dark"] .btn-attend-yes[aria-pressed="true"] { --bs-btn-color: #1a1510; --bs-btn-bg: #75b798; --bs-btn-hover-color: #1a1510; --bs-btn-hover-bg: #75b798; }
+[data-theme="dark"] .btn-attend-no[aria-pressed="true"] { --bs-btn-color: #1a1510; --bs-btn-bg: #ea868f; --bs-btn-hover-color: #1a1510; --bs-btn-hover-bg: #ea868f; }
+[data-theme="dark"] .btn-pass-use { --bs-btn-color: #ffe69c; --bs-btn-bg: #3f3210; --bs-btn-border-color: #c79a1e; --bs-btn-hover-color: #ffe69c; --bs-btn-hover-bg: #4d3d14; --bs-btn-hover-border-color: #c79a1e; --bs-btn-active-color: #ffe69c; --bs-btn-active-bg: #4d3d14; --bs-btn-active-border-color: #c79a1e; --bs-btn-disabled-color: #ffe69c; --bs-btn-disabled-bg: #3f3210; --bs-btn-disabled-border-color: #c79a1e; }
+[data-theme="dark"] .p-deducted { color: #75b798; }
+
+/* Bérletek fül: a −1/+1 párja és az „Elvétel" között nagyobb hézag. */
+.pass-actions { gap: .75rem .5rem; align-items: center; }
+.pass-actions .pass-remove-btn { margin-left: .75rem; }
+.pass-step-btn { min-width: 44px; padding-left: .5rem; padding-right: .5rem; }
 
 /* ── Cookie consent banner ───────────────────────────────── */
 /* z-index: a ragadós menü (1020) fölött, de az ablakok és megerősítő kérdések

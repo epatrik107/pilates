@@ -1,6 +1,6 @@
 import {
   collection, doc, addDoc, updateDoc, setDoc, writeBatch, deleteField,
-  getDocs, getDoc, getDocFromServer, query, where, orderBy, serverTimestamp
+  getDocs, getDoc, getDocFromServer, getDocsFromServer, query, where, orderBy, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js';
 import { db } from './firebase-config.js';
 
@@ -86,15 +86,63 @@ export async function getClassTypes({ strict = false } = {}) {
 // később, magától lefutó írás meglephetné. Ezért előbb egy kiszolgálói olvasás
 // (egy kis dokumentum, olcsó): ha nem sikerül, a mentés el sem indul, és a hívó
 // hibát kap. A kettő között megszakadó kapcsolatnál az írás a visszatéréskor megy ki.
+function unreachableError(err) {
+  const e = new Error('Nincs kapcsolat a kiszolgálóval, a mentés nem indult el.');
+  e.code = err?.code || 'unavailable';
+  return e;
+}
 async function assertServerReachable(ref) {
   try {
     await getDocFromServer(ref);
   } catch (err) {
-    const e = new Error('Nincs kapcsolat a kiszolgálóval, a mentés nem indult el.');
-    e.code = err?.code || 'unavailable';
-    throw e;
+    throw unreachableError(err);
   }
 }
+
+// Mentés előtti lekérdezés a kiszolgálóról: ha a kiszolgáló nem érhető el,
+// ugyanaz a hiba jön, mint az assertServerReachable-nél, és a mentés el sem
+// indul. Ez a lekérdezés maga az elérhetőség ellenőrzése, külön olvasás nem
+// kell. Más hiba (például permission-denied) változatlanul megy tovább.
+const UNREACHABLE_CODES = new Set(['unavailable', 'deadline-exceeded', 'failed-precondition']);
+async function queryFromServerBeforeSave(q) {
+  let snap;
+  try {
+    snap = await getDocsFromServer(q);
+  } catch (err) {
+    throw UNREACHABLE_CODES.has(err?.code) ? unreachableError(err) : err;
+  }
+  if (snap.metadata?.fromCache) throw unreachableError({ code: 'unavailable' });
+  return snap;
+}
+
+// Több új óra egyetlen kötegben (AD8): vagy mind létrejön, vagy egy sem. Ha a
+// kapcsolat a mentés közben szakad meg, nem marad félkész hét, és egy
+// újrapróbálás sem duplikál. Az azonosítók előre készülnek (doc(classesRef)),
+// így a visszatérési érték marad az id-k tömbje. A Firestore egy kötegben 500
+// írást enged; egy hét kb. 15 óra, az ismétlés legfeljebb 12 hét.
+const MAX_BATCH_CLASSES = 100;
+async function commitNewClasses(rows) {
+  if (rows.length > MAX_BATCH_CLASSES) throw new Error(`Egyszerre legfeljebb ${MAX_BATCH_CLASSES} óra hozható létre.`);
+  if (!rows.length) return [];
+  const batch = writeBatch(db);
+  const ids = [];
+  for (const data of rows) {
+    const ref = doc(classesRef);
+    batch.set(ref, data);
+    ids.push(ref.id);
+  }
+  await batch.commit();
+  return ids;
+}
+
+// Egy óra „párja" a célhéten: ugyanaz a nap, kezdés és típus.
+const classKey = (date, startTime, type) => `${date}|${startTime || ''}|${type || ''}`;
+
+// A célhét órája akkor számít meglévő párnak, ha meghirdetett (nem archivált),
+// vagy le van mondva (cancelledAt), vagy archivált, de a napja ma vagy később
+// van: jövőbeli óra archiválása mindig lemondás. A lemondott idősávot a
+// másolás így nem hirdeti meg újra.
+const blocksCloneSlot = (c, today) => c.archived !== true || !!c.cancelledAt || (c.date || '') >= today;
 
 // ── Save class types to Firestore (admin) ────────────────────
 export async function saveClassTypes(types) {
@@ -214,10 +262,21 @@ export async function getClassById(classId, { fromServer = false } = {}) {
 }
 
 // ── Clone a week of classes (+7 days) ───────────────────────
+// A forráshét (sourceMonday ... +6 nap) meghirdetett óráit a következő hétre
+// másolja, egyetlen kötegben. Mindkét hét a kiszolgálóról jön: offline a
+// mentés el sem indul. Kimarad az a forrásóra, amelynek a célhéten már van
+// párja (nap + kezdés + típus; lásd blocksCloneSlot), így kétszer lefuttatva
+// sem duplázódik a hét, és a célhéten lemondott óra sem jön vissza. Eredménye a létrehozott órák id-jeinek tömbje (mint
+// eddig), a kihagyottak száma a tömb skipped tulajdonságában: egy régi admin
+// a tömböt használja tovább, a tulajdonság nem zavarja.
 export async function cloneWeekClasses(sourceMonday, instructorId, instructorName) {
   const sundayStr = addDays(sourceMonday, 6);
-  const q = query(classesRef, where('date', '>=', sourceMonday), where('date', '<=', sundayStr), orderBy('date'));
-  const snap = await getDocs(q);
+  const targetMonday = addDays(sourceMonday, 7);
+  const targetSunday = addDays(sourceMonday, 13);
+  const [snap, targetSnap] = await Promise.all([
+    queryFromServerBeforeSave(query(classesRef, where('date', '>=', sourceMonday), where('date', '<=', sundayStr), orderBy('date'))),
+    queryFromServerBeforeSave(query(classesRef, where('date', '>=', targetMonday), where('date', '<=', targetSunday), orderBy('date')))
+  ]);
 
   if (snap.empty) throw new Error('Nincs óra az adott héten!');
 
@@ -226,10 +285,37 @@ export async function cloneWeekClasses(sourceMonday, instructorId, instructorNam
   const sources = snap.docs.map(d => d.data()).filter(src => src.archived !== true);
   if (!sources.length) throw new Error('Nincs óra az adott héten!');
 
-  const created = [];
+  // A célhét meglévő párjai párosával: két egyforma forrásórához két meglévő
+  // kell. Előbb a meghirdetett pár fogy, utána a lemondott.
+  const today = localToday();
+  const live = new Map();
+  const cancelled = new Map();
+  for (const d of targetSnap.docs) {
+    const c = d.data();
+    if (!blocksCloneSlot(c, today)) continue;
+    const m = c.archived === true ? cancelled : live;
+    const k = classKey(c.date, c.startTime, c.type);
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+
+  const rows = [];
+  let skipped = 0;
+  let skippedCancelled = 0;
   for (const src of sources) {
     const newDate = addDays(src.date, 7);
-    const ref = await addDoc(classesRef, {
+    const k = classKey(newDate, src.startTime, src.type);
+    if (live.get(k) > 0) {
+      live.set(k, live.get(k) - 1);
+      skipped++;
+      continue;
+    }
+    if (cancelled.get(k) > 0) {
+      cancelled.set(k, cancelled.get(k) - 1);
+      skipped++;
+      skippedCancelled++;
+      continue;
+    }
+    rows.push({
       title:           src.title,
       type:            src.type,
       date:            newDate,
@@ -243,23 +329,27 @@ export async function cloneWeekClasses(sourceMonday, instructorId, instructorNam
       location:        src.location || '',
       createdAt:       serverTimestamp()
     });
-    created.push(ref.id);
   }
+  const created = await commitNewClasses(rows);
+  created.skipped = skipped;                   // ebből
+  created.skippedCancelled = skippedCancelled; // a célhéten lemondott idősáv miatt
   return created;
 }
 
 // ── Create recurring classes (weekly for N weeks) ───────────
+// Egyetlen kötegben, a kiszolgáló elérhetőségének ellenőrzése után.
 export async function createRecurringClasses(data, weeks) {
-  const created = [];
-  for (let i = 0; i < weeks; i++) {
-    const date = addDays(data.date, i * 7);
-    const ref = await addDoc(classesRef, {
+  const n = Math.floor(Number(weeks));
+  if (!(n >= 1)) return [];
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    rows.push({
       title:           data.title,
       type:            data.type,
-      date,
+      date:            addDays(data.date, i * 7),
       startTime:       data.startTime,
       duration:        parseInt(data.duration) || 60,
-      maxCapacity:     parseInt(data.maxCapacity) || 10,
+      maxCapacity:     parseInt(data.maxCapacity) || 8,
       currentBookings: 0,
       instructorId:    data.instructorId,
       instructorName:  data.instructorName,
@@ -267,9 +357,10 @@ export async function createRecurringClasses(data, weeks) {
       location:        data.location || 'Stúdió',
       createdAt:       serverTimestamp()
     });
-    created.push(ref.id);
   }
-  return created;
+  if (rows.length > MAX_BATCH_CLASSES) throw new Error(`Egyszerre legfeljebb ${MAX_BATCH_CLASSES} óra hozható létre.`);
+  await assertServerReachable(doc(db, 'settings', 'classTypes'));
+  return commitNewClasses(rows);
 }
 
 // ── Pricing (stored in public settings) ─────────────────
