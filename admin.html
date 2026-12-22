@@ -146,19 +146,19 @@
           <form id="add-type-form" class="d-flex gap-2 align-items-end flex-wrap">
             <div>
               <label class="form-label small mb-1">Megjelenő név</label>
-              <input type="text" id="new-type-label" class="form-control form-control-sm" placeholder="pl. Stretching" required style="width:12rem" />
+              <input type="text" id="new-type-label" class="form-control" placeholder="pl. Stretching" required style="width:12rem" />
             </div>
             <div>
               <label class="form-label small mb-1">Háttér</label>
-              <input type="color" id="new-type-bg" class="form-control form-control-sm form-control-color" value="#e6edde" style="width:3rem;height:31px" />
+              <input type="color" id="new-type-bg" class="form-control form-control-color" value="#e6edde" style="width:3rem;height:31px" />
             </div>
             <div>
               <label class="form-label small mb-1">Szöveg</label>
-              <input type="color" id="new-type-text" class="form-control form-control-sm form-control-color" value="#425634" style="width:3rem;height:31px" />
+              <input type="color" id="new-type-text" class="form-control form-control-color" value="#425634" style="width:3rem;height:31px" />
             </div>
             <div>
               <label class="form-label small mb-1">Alap létszám</label>
-              <input type="number" id="new-type-capacity" class="form-control form-control-sm" value="10" min="1" max="60" style="width:5rem" />
+              <input type="number" inputmode="numeric" id="new-type-capacity" class="form-control" value="8" min="1" max="60" style="width:5rem" />
             </div>
             <button type="submit" class="btn btn-sm btn-sage">Hozzáadás</button>
           </form>
@@ -191,17 +191,17 @@
             <form id="add-pricing-form" class="row g-2 align-items-end">
               <div class="col-12 col-sm-4">
                 <label class="form-label small mb-1">Név</label>
-                <input type="text" id="pricing-new-title" class="form-control form-control-sm" placeholder="pl. 10 alkalmas bérlet" required />
+                <input type="text" id="pricing-new-title" class="form-control" placeholder="pl. 10 alkalmas bérlet" required />
               </div>
               <div class="col-12 col-sm-3">
                 <label class="form-label small mb-1">Ár</label>
-                <input type="text" id="pricing-new-price" class="form-control form-control-sm" placeholder="pl. 25 000 Ft" required />
+                <input type="text" id="pricing-new-price" class="form-control" placeholder="pl. 25 000 Ft" required />
               </div>
-              <div class="col-6 col-sm-2">
+              <div class="col-12 col-sm-2">
                 <label class="form-label small mb-1">Egység</label>
-                <input type="text" id="pricing-new-unit" class="form-control form-control-sm" placeholder="pl. bérlet" />
+                <input type="text" id="pricing-new-unit" class="form-control" placeholder="pl. bérlet" />
               </div>
-              <div class="col-6 col-sm-3 d-flex gap-2 align-items-end">
+              <div class="col-12 col-sm-3 d-flex gap-2 align-items-end">
                 <div class="form-check mb-0">
                   <input class="form-check-input" type="checkbox" id="pricing-new-highlight">
                   <label class="form-check-label small" for="pricing-new-highlight">Kiemelt</label>
@@ -210,7 +210,7 @@
               </div>
               <div class="col-12">
                 <label class="form-label small mb-1">Leírás (opcionális)</label>
-                <input type="text" id="pricing-new-desc" class="form-control form-control-sm" placeholder="Rövid leírás..." />
+                <input type="text" id="pricing-new-desc" class="form-control" placeholder="Rövid leírás..." />
               </div>
             </form>
           </div>
@@ -242,20 +242,20 @@
             <form id="add-instagram-form" class="row g-2 align-items-end">
               <div class="col-12 col-sm-6">
                 <label class="form-label small mb-1" for="ig-new-link">A poszt linkje</label>
-                <input type="text" id="ig-new-link" class="form-control form-control-sm" inputmode="url" autocomplete="off" placeholder="https://www.instagram.com/p/..." />
+                <input type="text" id="ig-new-link" class="form-control" inputmode="url" autocomplete="off" placeholder="https://www.instagram.com/p/..." />
               </div>
               <div class="col-12 col-sm-6">
                 <label class="form-label small mb-1" for="ig-new-image">Kép</label>
-                <input type="file" id="ig-new-image" class="form-control form-control-sm" accept="image/*" required />
+                <input type="file" id="ig-new-image" class="form-control" accept="image/*" required />
               </div>
               <div class="col-12">
                 <label class="form-label small mb-1" for="ig-new-alt">Rövid leírás (nem kötelező, a képernyőolvasóknak)</label>
-                <input type="text" id="ig-new-alt" class="form-control form-control-sm" maxlength="150" placeholder="pl. Hot Pilates óra a stúdióban" />
+                <input type="text" id="ig-new-alt" class="form-control" maxlength="150" placeholder="pl. Hot Pilates óra a stúdióban" />
               </div>
               <div class="col-12 d-flex align-items-center gap-2">
                 <img id="ig-new-preview" class="ig-admin-thumb" alt="A kiválasztott kép előnézete" hidden />
                 <span class="small text-muted">Ha a link üres, a csempe az Instagram-profilra visz.</span>
-                <button type="submit" class="btn btn-sm btn-sage ms-auto">Hozzáadás</button>
+                <button type="submit" class="btn btn-sm btn-sage ms-auto flex-shrink-0">Hozzáadás</button>
               </div>
             </form>
           </div>
@@ -303,7 +303,7 @@
         <div class="card-body p-4">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
             <h2 class="h6 fw-semibold mb-0" style="color:var(--sage-700)">Bérletek kezelése</h2>
-            <input type="search" id="pass-search" class="form-control form-control-sm" style="max-width:16rem" placeholder="Keresés név vagy email alapján...">
+            <input type="search" id="pass-search" class="form-control" style="max-width:16rem" placeholder="Keresés név vagy email alapján...">
           </div>
           <p class="small text-muted mb-3">Bérlet hozzáadása után a +/− gombokkal állíthatod a hátralévő alkalmakat. A felhasználó a profilján látja az aktív bérletét.</p>
           <div class="table-responsive">
@@ -430,8 +430,8 @@
       <div class="mb-3">
         <label class="form-label small">Foglalások exportálása</label>
         <div class="d-flex gap-2">
-          <input type="date" id="export-start" class="form-control form-control-sm" />
-          <input type="date" id="export-end" class="form-control form-control-sm" />
+          <input type="date" id="export-start" class="form-control" />
+          <input type="date" id="export-end" class="form-control" />
         </div>
       </div>
       <button type="button" id="export-bookings-btn" class="btn btn-sage btn-sm w-100 mb-2">Foglalások letöltése</button>
@@ -486,12 +486,12 @@
 
           <div class="col-md-6">
             <label for="class-duration" class="form-label">Időtartam (perc)</label>
-            <input type="number" id="class-duration" class="form-control" value="60" min="15" max="180" required />
+            <input type="number" inputmode="numeric" id="class-duration" class="form-control" value="60" min="15" max="180" required />
           </div>
 
           <div class="col-md-6">
             <label for="class-capacity" class="form-label">Max. létszám</label>
-            <input type="number" id="class-capacity" class="form-control" value="10" min="1" max="60" required />
+            <input type="number" inputmode="numeric" id="class-capacity" class="form-control" value="8" min="1" max="60" required />
           </div>
 
           <div class="col-12">
@@ -506,7 +506,7 @@
             </div>
             <div id="recurring-options" class="hidden mt-2">
               <label for="class-weeks" class="form-label small">Hány hétig ismétlődjön?</label>
-              <input type="number" id="class-weeks" class="form-control form-control-sm" value="4" min="2" max="12" style="width:6rem" />
+              <input type="number" inputmode="numeric" id="class-weeks" class="form-control" value="4" min="2" max="12" style="width:6rem" />
             </div>
           </div>
         </div>
@@ -534,7 +534,7 @@
         <p class="small mb-3"><span class="text-muted">Felhasználó:</span> <span id="pass-modal-user" class="fw-medium"></span></p>
         <div class="mb-3">
           <label for="pass-total" class="form-label small">Alkalmak száma</label>
-          <input type="number" id="pass-total" class="form-control" min="1" max="1000" step="1" value="10" required>
+          <input type="number" inputmode="numeric" id="pass-total" class="form-control" min="1" max="1000" step="1" value="10" required>
         </div>
         <div class="mb-3">
           <label for="pass-note" class="form-label small">Megjegyzés (opcionális)</label>
@@ -579,6 +579,11 @@
 
     initNavbar();
 
+    // Helyi (budapesti) dátum ÉÉÉÉ-HH-NN alakban. A toISOString() UTC-re vált, ezért a
+    // helyi éjfélre eső napokat (pl. a hónap utolsó napját) egy nappal korábbra tenné.
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const localYMD = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
     let adminUser    = null;
     let adminProfile = null;
     let classTypes   = [];
@@ -617,7 +622,13 @@
       participantsModal.classList.add('hidden');
     });
 
-    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    // A háttérre koppintás csak akkor zárja be az űrlapot, ha nincs benne kézzel beírt módosítás.
+    // A „Mégse” és az X gomb mindig zár.
+    let classFormInitial = '';
+    const classFormState = () => JSON.stringify(Array.from(classForm.elements, (el) => (el.type === 'checkbox' ? el.checked : el.value)));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal && classFormState() === classFormInitial) closeModal();
+    });
     participantsModal.addEventListener('click', (e) => { if (e.target === participantsModal) participantsModal.classList.add('hidden'); });
 
     function openModal(classData = null, prefill = null) {
@@ -659,6 +670,10 @@
         }
       }
 
+      // Új óránál a cím a típusból töltődik ki; a kezdőállapot ezután kerül elmentésre.
+      lastAutoTitle = '';
+      if (!classData) applyAutoTitle();
+      classFormInitial = classFormState();
       modal.classList.remove('hidden');
     }
 
@@ -688,7 +703,7 @@
         date:           document.getElementById('class-date').value,
         startTime:      document.getElementById('class-time').value,
         duration:       parseInt(document.getElementById('class-duration').value) || 60,
-        maxCapacity:    parseInt(document.getElementById('class-capacity').value) || 10,
+        maxCapacity:    parseInt(document.getElementById('class-capacity').value) || 8,
         description:    document.getElementById('class-description').value.trim(),
         instructorId:   adminUser.uid,
         instructorName: adminProfile.name || adminUser.displayName || 'Edző',
@@ -905,7 +920,7 @@
         return;
       }
 
-      const today    = new Date().toISOString().split('T')[0];
+      const today    = localYMD(new Date());
       const upcoming = classes.filter(c => c.date >= today);
       const past     = classes.filter(c => c.date <  today);
 
@@ -1241,7 +1256,7 @@
           html += `<div class="mt-3 pt-3 border-top">
             <p class="small fw-semibold mb-2" style="color:var(--sage-700)">Résztvevő hozzáadása</p>
             <div class="d-flex gap-2">
-              <input type="text" id="admin-book-search" list="admin-user-datalist" class="form-control form-control-sm" placeholder="Név vagy email keresése...">
+              <input type="text" id="admin-book-search" list="admin-user-datalist" class="form-control" placeholder="Név vagy email keresése...">
               <datalist id="admin-user-datalist"></datalist>
               <button type="button" id="admin-book-btn" class="btn btn-sm btn-sage flex-shrink-0">Foglalás</button>
             </div>
@@ -1404,19 +1419,19 @@
         <form class="type-edit-form d-flex gap-2 align-items-end flex-wrap mb-2 p-3 rounded-3 border border-sage bg-sage-light" data-index="${i}">
           <div>
             <label class="form-label small mb-1" for="te-label">Megjelenő név</label>
-            <input type="text" id="te-label" name="label" class="form-control form-control-sm" value="${escapeHtml(t.label)}" required style="width:12rem" />
+            <input type="text" id="te-label" name="label" class="form-control" value="${escapeHtml(t.label)}" required style="width:12rem" />
           </div>
           <div>
             <label class="form-label small mb-1" for="te-bg">Háttér</label>
-            <input type="color" id="te-bg" name="bgColor" class="form-control form-control-sm form-control-color" value="${safeColor(t.bgColor, '#e6edde')}" style="width:3rem;height:31px" />
+            <input type="color" id="te-bg" name="bgColor" class="form-control form-control-color" value="${safeColor(t.bgColor, '#e6edde')}" style="width:3rem;height:31px" />
           </div>
           <div>
             <label class="form-label small mb-1" for="te-text">Szöveg</label>
-            <input type="color" id="te-text" name="textColor" class="form-control form-control-sm form-control-color" value="${safeColor(t.textColor, '#425634')}" style="width:3rem;height:31px" />
+            <input type="color" id="te-text" name="textColor" class="form-control form-control-color" value="${safeColor(t.textColor, '#425634')}" style="width:3rem;height:31px" />
           </div>
           <div>
             <label class="form-label small mb-1" for="te-capacity">Alap létszám</label>
-            <input type="number" id="te-capacity" name="defaultCapacity" class="form-control form-control-sm" value="${parseInt(t.defaultCapacity) || 10}" min="1" max="60" style="width:5rem" />
+            <input type="number" inputmode="numeric" id="te-capacity" name="defaultCapacity" class="form-control" value="${parseInt(t.defaultCapacity) || 10}" min="1" max="60" style="width:5rem" />
           </div>
           <div class="d-flex gap-2 ms-auto">
             <button type="button" class="type-cancel-btn btn btn-sm btn-sage-outline">Mégse</button>
@@ -1550,12 +1565,27 @@
       ).join('');
     }
 
+    // Új óránál a cím a típus nevéből töltődik ki, ha a cím üres vagy még az előző
+    // automatikus érték van benne. A kézzel beírt címet nem írja felül.
+    let lastAutoTitle = '';
+    function applyAutoTitle() {
+      if (editClassId.value) return;
+      const titleInput = document.getElementById('class-title');
+      const type = classTypes.find(t => t.value === document.getElementById('class-type').value);
+      if (!type || !type.label) return;
+      if (titleInput.value.trim() === '' || titleInput.value === lastAutoTitle) {
+        titleInput.value = type.label;
+        lastAutoTitle = type.label;
+      }
+    }
+
     // Auto-fill capacity when class type changes (only for new classes)
     document.getElementById('class-type').addEventListener('change', (e) => {
       const type = classTypes.find(t => t.value === e.target.value);
       if (type && type.defaultCapacity && !editClassId.value) {
         document.getElementById('class-capacity').value = type.defaultCapacity;
       }
+      applyAutoTitle();
     });
 
     // ── Clone week modal ────────────────────────────────
@@ -1563,7 +1593,7 @@
     document.getElementById('open-clone-modal').addEventListener('click', () => {
       const d = new Date();
       d.setDate(d.getDate() - d.getDay() - 6);
-      document.getElementById('clone-source-date').value = d.toISOString().split('T')[0];
+      document.getElementById('clone-source-date').value = localYMD(d);
       cloneModal.classList.remove('hidden');
     });
     document.getElementById('clone-cancel').addEventListener('click', () => cloneModal.classList.add('hidden'));
@@ -1591,8 +1621,8 @@
     document.getElementById('open-export-modal').addEventListener('click', () => {
       const today = new Date();
       const start = new Date(today); start.setDate(1);
-      document.getElementById('export-start').value = start.toISOString().split('T')[0];
-      document.getElementById('export-end').value = today.toISOString().split('T')[0];
+      document.getElementById('export-start').value = localYMD(start);
+      document.getElementById('export-end').value = localYMD(today);
       exportModal.classList.remove('hidden');
     });
     document.getElementById('export-cancel').addEventListener('click', () => exportModal.classList.add('hidden'));
@@ -1670,15 +1700,15 @@
         <form class="pricing-edit-form row g-2 mx-0 mb-2 p-3 rounded-3 border border-sage bg-sage-light" data-index="${i}">
           <div class="col-12 col-sm-4">
             <label class="form-label small mb-1" for="pe-title">Név</label>
-            <input type="text" id="pe-title" name="title" class="form-control form-control-sm" value="${escapeHtml(item.title)}" required />
+            <input type="text" id="pe-title" name="title" class="form-control" value="${escapeHtml(item.title)}" required />
           </div>
           <div class="col-12 col-sm-3">
             <label class="form-label small mb-1" for="pe-price">Ár</label>
-            <input type="text" id="pe-price" name="price" class="form-control form-control-sm" value="${escapeHtml(item.price)}" required />
+            <input type="text" id="pe-price" name="price" class="form-control" value="${escapeHtml(item.price)}" required />
           </div>
           <div class="col-6 col-sm-2">
             <label class="form-label small mb-1" for="pe-unit">Egység</label>
-            <input type="text" id="pe-unit" name="unit" class="form-control form-control-sm" value="${escapeHtml(item.unit)}" />
+            <input type="text" id="pe-unit" name="unit" class="form-control" value="${escapeHtml(item.unit)}" />
           </div>
           <div class="col-6 col-sm-3 d-flex align-items-end">
             <div class="form-check mb-1">
@@ -1688,7 +1718,7 @@
           </div>
           <div class="col-12">
             <label class="form-label small mb-1" for="pe-desc">Leírás (opcionális)</label>
-            <input type="text" id="pe-desc" name="description" class="form-control form-control-sm" value="${escapeHtml(item.description)}" />
+            <input type="text" id="pe-desc" name="description" class="form-control" value="${escapeHtml(item.description)}" />
           </div>
           <div class="col-12 d-flex gap-2 justify-content-end">
             <button type="button" class="pricing-cancel-btn btn btn-sm btn-sage-outline">Mégse</button>
@@ -1952,16 +1982,16 @@
             <img src="${escapeHtml(tile.image)}" class="ig-admin-thumb ig-edit-preview" alt="A csempe képe">
             <div class="flex-grow-1 min-w-0">
               <label class="form-label small mb-1" for="ige-image">Kép cseréje (nem kötelező)</label>
-              <input type="file" id="ige-image" name="image" class="form-control form-control-sm" accept="image/*" />
+              <input type="file" id="ige-image" name="image" class="form-control" accept="image/*" />
             </div>
           </div>
           <div class="col-12 col-sm-6">
             <label class="form-label small mb-1" for="ige-link">A poszt linkje</label>
-            <input type="text" id="ige-link" name="link" class="form-control form-control-sm" inputmode="url" autocomplete="off" value="${escapeHtml(tile.link || '')}" placeholder="https://www.instagram.com/p/..." />
+            <input type="text" id="ige-link" name="link" class="form-control" inputmode="url" autocomplete="off" value="${escapeHtml(tile.link || '')}" placeholder="https://www.instagram.com/p/..." />
           </div>
           <div class="col-12 col-sm-6">
             <label class="form-label small mb-1" for="ige-alt">Rövid leírás (nem kötelező)</label>
-            <input type="text" id="ige-alt" name="alt" class="form-control form-control-sm" maxlength="150" value="${escapeHtml(tile.alt || '')}" />
+            <input type="text" id="ige-alt" name="alt" class="form-control" maxlength="150" value="${escapeHtml(tile.alt || '')}" />
           </div>
           <div class="col-12 d-flex gap-2 justify-content-end">
             <button type="button" class="ig-cancel-btn btn btn-sm btn-sage-outline">Mégse</button>
@@ -2425,20 +2455,20 @@
         if (!allClassesCache)  allClassesCache  = await getAllClasses();
 
         const now   = new Date();
-        const today = now.toISOString().split('T')[0];
+        const today = localYMD(now);
 
         let startDate, endDate, label;
         if (range === 'week') {
           const d = new Date(now);
           d.setDate(d.getDate() - d.getDay() + (d.getDay() === 0 ? -6 : 1));
-          startDate = d.toISOString().split('T')[0];
+          startDate = localYMD(d);
           const sun = new Date(d); sun.setDate(d.getDate() + 6);
-          endDate = sun.toISOString().split('T')[0];
+          endDate = localYMD(sun);
           label = `${formatDate(startDate).split(',')[0]} - ${formatDate(endDate).split(',')[0]}`;
         } else if (range === 'month') {
           startDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
           const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-          endDate = lastDay.toISOString().split('T')[0];
+          endDate = localYMD(lastDay);
           label = now.toLocaleDateString('hu-HU', { year: 'numeric', month: 'long' });
         } else {
           startDate = '2000-01-01';
