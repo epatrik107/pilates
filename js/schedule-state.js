@@ -138,7 +138,8 @@ export function mergeFreshClasses(classes, fresh, startedAt) {
 //        pendingKind, now }
 //   phase: 'snapshot' | 'live' | 'snapshot-failed'
 //   userStatus: 'ready' | 'loading' | 'error' (bejelentkezve a saját adatok állapota)
-//   booking: { id, bookedAtMs } vagy null
+//   booking: { id, bookedAtMs, freeCancelUntilMs } vagy null
+//     freeCancelUntilMs: áthelyezett óránál eddig díjmentesen lemondható (0, ha nincs)
 // Visszatér: { kind, label, disabled, action?, title?, bookingId?, waitlistId? }
 // Csak a kattintható állapotnak van action mezője.
 const PENDING_LABELS = {
@@ -189,6 +190,14 @@ export function rowAction(cls, ctx = {}) {
     const grace = bookedAtMs > 0 && minsSince < 5;
     if (hoursUntil > 48) {
       return { kind: 'cancel', action: 'cancel', label: 'Lemondás', disabled: false, bookingId: booking.id };
+    }
+    // Áthelyezett óra (új időpont vagy új helyszín): az értesítés utáni díjmentes
+    // ablakban 48 órán belül is lemondható.
+    if ((Number(booking.freeCancelUntilMs) || 0) > now) {
+      return {
+        kind: 'cancel', action: 'cancel', label: 'Lemondás', disabled: false, bookingId: booking.id,
+        title: 'Az óra változott, ezért most díjmentesen lemondhatod'
+      };
     }
     if (grace) {
       const minsLeft = Math.max(0, Math.ceil(5 - minsSince));

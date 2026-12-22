@@ -87,7 +87,7 @@
             <h2 class="h5 fw-semibold mb-3" style="color: var(--sage-700);">2. Milyen adatokat gyűjtünk?</h2>
             <ul class="text-muted lh-lg mb-4">
               <li><strong>Regisztrációkor:</strong> teljes név, e-mail cím</li>
-              <li><strong>Foglaláskor:</strong> a kiválasztott óra és időpont, foglalás időbélyege</li>
+              <li><strong>Foglaláskor:</strong> a kiválasztott óra és időpont, foglalás időbélyege; ha az óra elmarad, vagy új időpontra kerül, ennek ténye, a korábbi időpont és az erről küldött értesítés időpontja</li>
               <li><strong>Technikai adatok:</strong> Firebase Authentication által generált felhasználói azonosító (UID)</li>
               <li><strong>Születési dátum:</strong> regisztrációkor vagy később a Profil oldalon adod meg (egyszer, utólag nem módosítható); a születésnapi e-mailhez használjuk. Azt is tároljuk, melyik évben küldtünk születésnapi e-mailt, és hogy kikapcsoltad-e.</li>
               <li><strong>Google-fiókkal való belépéskor:</strong> a Google-fiókodhoz tartozó név és e-mail cím</li>
@@ -103,10 +103,10 @@
               <li>Órafoglalás nyilvántartása</li>
               <li>A szolgáltatás működtetése és fejlesztése</li>
               <li>Kapcsolattartás (pl. óra lemondás esetén)</li>
-              <li>E-mail értesítések a foglalásaidról: foglalás visszaigazolása (naptárfájllal), lemondás visszaigazolása, emlékeztető az óra előtti napon</li>
-              <li>Várólista: e-mail értesítés, ha egy betelt órán, amelynek a várólistáján szerepelsz, felszabadul egy hely. A várólistán szereplők egyszerre kapják meg az értesítést, a helyet az kapja, aki elsőként lefoglalja.</li>
+              <li>E-mail értesítések a foglalásaidról: foglalás visszaigazolása (naptárfájllal), lemondás visszaigazolása, emlékeztető az óra előtti napon, valamint értesítés, ha az óra, amelyre foglaltál, elmarad, vagy új időpontra, helyszínre kerül</li>
+              <li>Várólista: e-mail értesítés, ha egy betelt órán, amelynek a várólistáján szerepelsz, felszabadul egy hely. A várólistán szereplők egyszerre kapják meg az értesítést, a helyet az kapja, aki elsőként lefoglalja. Ha az óra elmarad, erről is e-mailt küldünk.</li>
               <li>Születésnapi köszöntő e-mail kedvezményes ajánlattal</li>
-              <li>A stúdió értesítése új foglalásról és lemondásról (ilyenkor a neved és e-mail címed a stúdió e-mail címére is elküldjük)</li>
+              <li>A stúdió értesítése új foglalásról és lemondásról, valamint arról, hogy egy elmaradó vagy áthelyezett óráról kik kaptak értesítést (ilyenkor a neved és e-mail címed a stúdió e-mail címére is elküldjük)</li>
               <li>Az órákon való részvétel és a bérlethasználat nyilvántartása</li>
               <li>A weboldal védelme visszaélésekkel és automatizált támadásokkal szemben</li>
             </ul>
@@ -148,8 +148,8 @@
               értesítő e-mailek a stúdió postafiókjában maradhatnak.
             </p>
             <p class="text-muted lh-lg mb-4">
-              A várólista-bejegyzés törlődik, ha leiratkozol a várólistáról, ha lefoglalod az adott órát, vagy ha
-              törlöd a fiókodat. A biztonsági mentésekben a törölt adatok legfeljebb 10 napig még megmaradhatnak,
+              A várólista-bejegyzés törlődik, ha leiratkozol a várólistáról, ha lefoglalod az adott órát, ha az óra
+              elmarad, vagy ha törlöd a fiókodat. A biztonsági mentésekben a törölt adatok legfeljebb 10 napig még megmaradhatnak,
               ezt követően onnan is automatikusan törlődnek. Az e-mail küldő szolgáltató a kiküldött levelek
               naplóját a saját adatmegőrzési szabályai szerint őrzi.
             </p>

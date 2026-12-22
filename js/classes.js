@@ -92,14 +92,25 @@ export async function updateClass(classId, data) {
 }
 
 // ── Archive class (soft-delete, admin) ─────────────────────────
+// Már lezajlott óra elrejtése: a foglalók nem kapnak értesítést.
 export async function deleteClass(classId) {
   const ref = doc(db, 'classes', classId);
   return await updateDoc(ref, { archived: true });
 }
 
+// Jövőbeli óra lemondása (elmarad). A lemondás szándékát a cancelledAt jelzi:
+// a szerver csak ettől (archived + cancelledAt, jövőbeli óra) jelöli meg a
+// foglalásokat, törli a várólistát, és küld e-mailt a vendégeknek. A sima
+// archiválás (deleteClass) cancelledAt nélkül csendes. Az admin felület is
+// ebből tudja, hogy az óra „Lemondva", és nem állítható vissza.
+export async function cancelClass(classId) {
+  const ref = doc(db, 'classes', classId);
+  return await updateDoc(ref, { archived: true, cancelledAt: serverTimestamp() });
+}
+
 export async function restoreClass(classId) {
   const ref = doc(db, 'classes', classId);
-  return await updateDoc(ref, { archived: false });
+  return await updateDoc(ref, { archived: false, cancelledAt: deleteField() });
 }
 
 // ── Get upcoming classes ────────────────────────────────────
@@ -164,9 +175,13 @@ export async function cloneWeekClasses(sourceMonday, instructorId, instructorNam
 
   if (snap.empty) throw new Error('Nincs óra az adott héten!');
 
+  // Az archivált (lemondott) óra nem másolódik: különben a következő héten
+  // újra meghirdetett óraként jelenne meg.
+  const sources = snap.docs.map(d => d.data()).filter(src => src.archived !== true);
+  if (!sources.length) throw new Error('Nincs óra az adott héten!');
+
   const created = [];
-  for (const d of snap.docs) {
-    const src = d.data();
+  for (const src of sources) {
     const newDate = addDays(src.date, 7);
     const ref = await addDoc(classesRef, {
       title:           src.title,

@@ -976,7 +976,9 @@
     const toBooking = (b) => ({
       id: b.id,
       classId: b.classId,
-      bookedAtMs: b.bookedAt?.toDate ? b.bookedAt.toDate().getTime() : 0
+      bookedAtMs: b.bookedAt?.toDate ? b.bookedAt.toDate().getTime() : 0,
+      // Áthelyezett óra: eddig díjmentesen lemondható (a szerver is ezt nézi)
+      freeCancelUntilMs: b.freeCancelUntil?.toDate ? b.freeCancelUntil.toDate().getTime() : 0
     });
 
     // Foglalások és várólista egyszerre az órákkal (S4.1), a várólista

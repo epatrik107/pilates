@@ -366,6 +366,16 @@ html:not([data-auth="in"]) [data-nav-user] { display: none !important; }
 /* ── Badges ──────────────────────────────────────────────── */
 .badge-sage { background: var(--sage-100); color: var(--sage-700); }
 .badge-prenatal { background: #fce7f3; color: #be185d; }
+/* Elmaradt óra és áthelyezett óra jelvénye (Foglalásaim, admin résztvevők) */
+.badge-cancelled { background: #f8d7da; color: #58151c; }
+.badge-moved { background: #fff3cd; color: #664d03; }
+[data-theme="dark"] .badge-cancelled { background: #4a1f24; color: #f8c4c9; }
+[data-theme="dark"] .badge-moved { background: #3f3210; color: #ffda6a; }
+/* Admin órák listája: az archivált sor halvány, de az állapotjelvény és a
+   visszaállítás gomb olvasható marad. */
+.admin-row-archived h3, .admin-row-archived p, .admin-row-archived .admin-row-dim { opacity: .5; }
+.booking-moved-note { color: #5c3d2e; overflow-wrap: anywhere; }
+[data-theme="dark"] .booking-moved-note { color: #e0d8d0; }
 
 /* ── Hero gradient ───────────────────────────────────────── */
 .hero-gradient { background: linear-gradient(135deg, var(--sage-50) 0%, #f0e4d2 50%, var(--cream) 100%); }

@@ -4,8 +4,11 @@
 //  1. onBookingCreated  - foglalás visszaigazoló email
 //  2. sendDailyReminders - 24 órás emlékeztető (naponta 08:00)
 //  3. sendBirthdayEmails - születésnapi email (naponta 09:00)
-//  4. notifyWaitlistOnSpotFreed - email a várólistásoknak,
-//     ha egy betelt órán felszabadul egy hely
+//  4. notifyWaitlistOnSpotFreed - az óra módosulásakor fut:
+//     a) elmaradó vagy áthelyezett óra: a foglalások frissítése és
+//        a foglalók, várólistások értesítése,
+//     b) email a várólistásoknak, ha egy betelt órán felszabadul
+//        egy hely
 //
 //  Deploy:
 //    firebase functions:secrets:set RESEND_API_KEY
@@ -17,7 +20,7 @@ const { onSchedule }        = require('firebase-functions/v2/scheduler');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret }      = require('firebase-functions/params');
 const admin                 = require('firebase-admin');
-const { FieldValue }        = require('firebase-admin/firestore');
+const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -34,6 +37,23 @@ const CANCELLATION_CUTOFF_HOURS = 48;
 // ugyanarról az óráról (ha a hely gyorsan betelik és újra felszabadul).
 const WAITLIST_NOTIFY_COOLDOWN_MINUTES = 30;
 const RESEND_BATCH_SIZE = 100; // Resend batch API maximum
+// Áthelyezett óra: az értesítéstől ennyi óráig (de legfeljebb az új kezdésig)
+// a foglalás a 48 órás szabálytól függetlenül, díjmentesen lemondható.
+const RESCHEDULE_FREE_CANCEL_HOURS = 48;
+// Egy Firestore tranzakció legfeljebb 500 írást bír el, ennél jóval kevesebbet kap.
+const MAX_TX_WRITES = 400;
+// A reggeli söprés csak az ennél régebbi függő értesítéseket pótolja,
+// a frissebbeket a trigger még intézheti.
+const NOTICE_SWEEP_MIN_AGE_MINUTES = 15;
+// A reggeli söprés (sendDailyReminders) budapesti időpontja.
+const NOTICE_SWEEP_TIME = '08:00';
+// Egy még ki nem ment áthelyezési értesítést csak akkor von össze a következő
+// áthelyezéssel, ha ennél régebbi. A frissebb levele még úton lehet: ilyenkor
+// új értesítés készül (két levél jobb, mint egy téves).
+const NOTICE_MERGE_MIN_AGE_MINUTES = 2;
+const EMAIL_RETRY_DELAY_MS = 1500;
+// Címzettenkénti küldésnél ennyi szünet van két levél között (a Resend kéréskorlátja miatt).
+const EMAIL_SINGLE_GAP_MS = 600;
 
 // A helyi Firebase emulátorban soha nem megy ki valódi email.
 const IS_EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
@@ -95,22 +115,105 @@ async function isAdminUser(uid) {
   return snap.exists && snap.data().role === 'admin';
 }
 
+// Budapesti falióra-idő és az UTC különbsége egy adott időpontban
+// (télen +1 óra, nyáron +2 óra), ezredmásodpercben.
+const BUDAPEST_CLOCK = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+});
+
+function budapestOffsetMs(utcMs) {
+  const clock = {};
+  for (const part of BUDAPEST_CLOCK.formatToParts(new Date(utcMs))) clock[part.type] = Number(part.value);
+  const wall = Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute, clock.second);
+  return wall - Math.floor(utcMs / 1000) * 1000;
+}
+
+// Az óra kezdete. A nap (YYYY-MM-DD) és a kezdés (HH:MM) budapesti idő szerint
+// értendő, bármi is a szerver időzónája (élesben UTC). Hibás adatra Invalid Date.
 function getClassStartDate(classData) {
-  return new Date(`${classData.date}T${classData.startTime || '00:00'}:00`);
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(classData?.date || '');
+  const time = /^(\d{1,2}):(\d{2})$/.exec(classData?.startTime || '00:00');
+  if (!day || !time) return new Date(NaN);
+  const [year, month, dayOfMonth] = day.slice(1).map(Number);
+  const [hour, minute] = time.slice(1).map(Number);
+  if (month < 1 || month > 12 || dayOfMonth < 1 || dayOfMonth > 31 || hour > 23 || minute > 59) return new Date(NaN);
+  const wall = Date.UTC(year, month - 1, dayOfMonth, hour, minute);
+  // Két lépés: az óraátállítás körül az első becslés eltolása még a másik oldalé lehet.
+  const guess = wall - budapestOffsetMs(wall);
+  return new Date(wall - budapestOffsetMs(guess));
+}
+
+// A foglalás órájának kezdete a foglalásba másolt napból és kezdésből. A tárolt
+// classStartTimestamp csak tartalék: a régi foglalásokon még a korábbi,
+// UTC-ként értelmezett érték áll (1-2 órával a valódi kezdés után).
+function bookingStartDate(booking) {
+  if (booking?.classDate && booking?.classStartTime) {
+    const start = getClassStartDate({ date: booking.classDate, startTime: booking.classStartTime });
+    if (!Number.isNaN(start.getTime())) return start;
+  }
+  return toDateOrNull(booking?.classStartTimestamp);
 }
 
 function canCancelBookingData(data, now = new Date()) {
   if (!data.classStartTimestamp) return true;
-  const classStart = data.classStartTimestamp.toDate
-    ? data.classStartTimestamp.toDate()
-    : new Date(data.classStartTimestamp);
+  const classStart = bookingStartDate(data) || new Date(NaN);
   const bookedAt = data.bookedAt?.toDate
     ? data.bookedAt.toDate()
     : data.bookedAt
       ? new Date(data.bookedAt)
       : null;
+  // Áthelyezett óra: az értesítés után a díjmentes ablak végéig lemondható.
+  const freeCancelUntil = toDateOrNull(data.freeCancelUntil);
   return now < new Date(classStart.getTime() - CANCELLATION_CUTOFF_HOURS * 60 * 60 * 1000)
-    || (bookedAt && now < new Date(bookedAt.getTime() + 5 * 60 * 1000));
+    || (bookedAt && now < new Date(bookedAt.getTime() + 5 * 60 * 1000))
+    || Boolean(freeCancelUntil && now < freeCancelUntil);
+}
+
+// A foglalásba másolt óraadatok. Ugyanaz a leképezés, mint amit a
+// createBooking és a createAdminBooking ír (teszt: class-changes T13).
+function bookingFieldsFromClass(cls, classStartDate = getClassStartDate(cls)) {
+  return {
+    classTitle: cls.title || '',
+    classDate: cls.date || '',
+    classStartTime: cls.startTime || '',
+    classDuration: Number(cls.duration) || 60,
+    classLocation: cls.location || '',
+    instructorName: cls.instructorName || '',
+    classDescription: cls.description || '',
+    classStartTimestamp: Timestamp.fromDate(classStartDate)
+  };
+}
+
+// Mi történt az órával egy módosításkor? Tiszta függvény.
+//   'cancelled': jövőbeli órát most mondott le az admin (archived + cancelledAt).
+//                A szándékot a cancelledAt jelzi: enélkül az archiválás csendes
+//                (múltbeli óra, vagy az admin oldal egy régi példánya).
+//   'moved':     jövőbeli óra napja, kezdése vagy (nem üres) helyszíne változott
+//   'sync':      a foglalásokba másolt adat változott, de levél nem jár érte
+//   'none':      semmi, ami a foglalásokat érintené (például csak a létszám)
+function classChangeKind(before, after, now = new Date()) {
+  if (!before || !after) return 'none';
+  const isFuture = (cls) => {
+    const start = getClassStartDate(cls);
+    return !Number.isNaN(start.getTime()) && start > now;
+  };
+  if (after.archived === true) {
+    return before.archived !== true && Boolean(after.cancelledAt) && isFuture(after) ? 'cancelled' : 'none';
+  }
+  const text = (value) => value || '';
+  const scheduleChanged = text(before.date) !== text(after.date)
+    || text(before.startTime) !== text(after.startTime)
+    || (text(after.location) !== '' && text(before.location) !== text(after.location));
+  if (before.archived !== true && scheduleChanged && isFuture(before) && isFuture(after)) return 'moved';
+  const copiedChanged = before.archived === true
+    || scheduleChanged
+    || text(before.title) !== text(after.title)
+    || text(before.location) !== text(after.location)
+    || text(before.instructorName) !== text(after.instructorName)
+    || text(before.description) !== text(after.description)
+    || (Number(before.duration) || 60) !== (Number(after.duration) || 60);
+  return copiedChanged ? 'sync' : 'none';
 }
 
 function isClassFull(cls) {
@@ -156,6 +259,42 @@ function formatHungarianDate(dateStr) {
   return `${year}. ${HU_MONTHS[month - 1]} ${day}.`;
 }
 
+// Időpont budapesti idő szerint: "2026. december 24. 14:30"
+function formatBudapestDateTime(date) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Budapest', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type).value;
+  return `${Number(get('year'))}. ${HU_MONTHS[Number(get('month')) - 1]} ${Number(get('day'))}. ${get('hour')}:${get('minute')}`;
+}
+
+// A következő reggeli söprés, amelyik egy most keletkező függő értesítést már
+// pótolni tud (budapesti 08:00, és addigra az értesítés elég régi).
+function nextNoticeSweepAt(now = new Date()) {
+  const minAgeMs = NOTICE_SWEEP_MIN_AGE_MINUTES * 60 * 1000;
+  // Naptári napot lépünk, nem 24 órát: óraátállításkor a nap 23 vagy 25 órás.
+  for (let dayOffset = 0; dayOffset < 3; dayOffset += 1) {
+    const sweep = getClassStartDate({ date: budapestDateString(now, dayOffset), startTime: NOTICE_SWEEP_TIME });
+    if (sweep.getTime() - now.getTime() >= minAgeMs) return sweep;
+  }
+  return new Date(now.getTime() + 24 * 60 * 60 * 1000);
+}
+
+// A Resend hibája a HTTP státusszal együtt, hogy a hívó dönthessen.
+function resendError(prefix, res, text) {
+  const error = new Error(`${prefix}: ${text}`);
+  error.status = res.status;
+  return error;
+}
+
+// 4xx, amin az újrapróbálás nem segít (jellemzően hibás címzett). A 401/403
+// (kulcs) és a 429 (túl sok kérés) nem ilyen: azokat később érdemes újrapróbálni.
+function isResendRequestError(err) {
+  const status = Number(err?.status);
+  return status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status);
+}
+
 // ── Resend API hívás (Node 22 beépített fetch) ───────────────
 async function sendEmail({ apiKey, to, subject, html, attachments }) {
   if (IS_EMULATOR) {
@@ -173,8 +312,7 @@ async function sendEmail({ apiKey, to, subject, html, attachments }) {
     body: JSON.stringify(body)
   });
   if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Resend API error: ${err}`);
+    throw resendError('Resend API error', res, await res.text());
   }
   return res.json();
 }
@@ -184,6 +322,7 @@ async function sendEmail({ apiKey, to, subject, html, attachments }) {
 async function sendEmailBatch({ apiKey, emails }) {
   if (IS_EMULATOR) {
     console.log(`[emulator] ${emails.length} batch email(s) skipped`);
+    emails.forEach(({ subject }) => console.log(`[emulator] batch email skipped: ${subject}`));
     return { data: emails.map(() => ({ id: 'emulator-skipped' })) };
   }
   const res = await fetch('https://api.resend.com/emails/batch', {
@@ -195,10 +334,25 @@ async function sendEmailBatch({ apiKey, emails }) {
     body: JSON.stringify(emails.map(({ to, subject, html }) => ({ from: RESEND_FROM, to, subject, html })))
   });
   if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Resend batch API error: ${err}`);
+    throw resendError('Resend batch API error', res, await res.text());
   }
   return res.json();
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Átmeneti hiba ellen: egy újrapróbálás rövid várakozás után. Ha az is
+// hibázik, a hívó dönt (az óraváltozás értesítéseit a reggeli söprés pótolja).
+// Hibás kérésre (4xx) nincs újrapróbálás: ugyanaz a csomag ugyanúgy bukna.
+async function sendEmailBatchWithRetry(args) {
+  try {
+    return await sendEmailBatch(args);
+  } catch (err) {
+    if (isResendRequestError(err)) throw err;
+    console.warn('Email batch failed, retrying once:', err.message);
+    await pause(EMAIL_RETRY_DELAY_MS);
+    return sendEmailBatch(args);
+  }
 }
 
 // ── iCal (.ics) generálás ────────────────────────────────────
@@ -408,18 +562,33 @@ function bookingConfirmationHtml(data) {
 }
 
 // ── 2. 24 órás emlékeztető (lemondás gomb NÉLKÜL) ───────────
-function reminderHtml(data) {
+// data.freeCancelUntil (Date): áthelyezett óra díjmentes lemondási ablaka. Amíg
+// nyitva van, a levél nem állítja, hogy az online lemondás határideje lejárt.
+function reminderHtml(data, now = new Date()) {
   const firstName = htmlEscape((data.userName || 'Kedves').split(' ').slice(-1)[0]);
+  const freeUntil = toDateOrNull(data.freeCancelUntil);
+  let closing = `
+    <p style="margin:0;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      Ha már nem tudsz részt venni, kérünk jelezd nekünk telefonon vagy emailben, mert a 48 órás online
+      lemondási határidő már lejárt, és a késői lemondás fizetési kötelezettséggel járhat.
+    </p>`;
+  if (freeUntil && freeUntil > now) {
+    const classStart = getClassStartDate({ date: data.classDate, startTime: data.classStartTime });
+    const untilStart = Number.isNaN(classStart.getTime()) || freeUntil.getTime() >= classStart.getTime();
+    const deadline = untilStart ? 'az óra kezdetéig' : `${htmlEscape(formatBudapestDateTime(freeUntil))}-ig`;
+    closing = `
+    <p style="margin:0;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      Az óra nemrég változott, ezért ha már nem tudsz részt venni,
+      <strong>${deadline}</strong> még díjmentesen lemondhatod a Foglalásaim oldalon.${untilStart ? '' : `
+      Ezután kérünk, jelezd nekünk telefonon vagy emailben, mert a késői lemondás fizetési kötelezettséggel járhat.`}
+    </p>`;
+  }
   return emailWrapper(`
     <p style="margin:0 0 16px;font-size:16px;color:#3f2b17;">Kedves <strong>${firstName}</strong>!</p>
     <p style="margin:0 0 20px;font-size:15px;color:#5e4229;">
       Emlékeztetünk, hogy holnap Pilates óra vár rád! 🧘
     </p>
-    ${classDetailsTable(data)}
-    <p style="margin:0;font-size:14px;color:#5c3d2e;line-height:1.7;">
-      Ha már nem tudsz részt venni, kérünk jelezd nekünk telefonon vagy emailben, mert a 48 órás online
-      lemondási határidő már lejárt, és a késői lemondás fizetési kötelezettséggel járhat.
-    </p>
+    ${classDetailsTable(data)}${closing}
   `);
 }
 
@@ -470,6 +639,12 @@ function budapestDateParts(now = new Date()) {
   }).formatToParts(now);
   const get = (type) => parts.find(p => p.type === type).value;
   return { year: Number(get('year')), month: get('month'), day: get('day') };
+}
+
+// A budapesti naptári nap (YYYY-MM-DD), dayOffset naptári nappal eltolva.
+function budapestDateString(now = new Date(), dayOffset = 0) {
+  const { year, month, day } = budapestDateParts(now);
+  return new Date(Date.UTC(year, Number(month) - 1, Number(day) + dayOffset)).toISOString().slice(0, 10);
 }
 
 function isLeapYear(year) {
@@ -529,6 +704,175 @@ function waitlistSpotHtml(data) {
       Ha már nem szeretnél értesítést kapni erről az óráról, a
       <a href="${SITE_URL}/bookings.html" style="color:#7d5a3c;">Foglalásaim</a>
       oldalon leiratkozhatsz a várólistáról.
+    </p>
+  `);
+}
+
+// ── 5. Elmaradó és áthelyezett órák ──────────────────────────
+function emailButton(href, label) {
+  return `
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:20px;">
+      <tr><td align="center">
+        <a href="${href}"
+           style="display:inline-block;background:#7d5a3c;color:#fdf8f2;text-decoration:none;
+                  font-size:15px;font-weight:600;padding:12px 32px;border-radius:50px;">
+          ${label}
+        </a>
+      </td></tr>
+    </table>`;
+}
+
+// Az áthelyezésnél a nap vagy a kezdés változott-e (vagy csak a helyszín).
+function noticeTimeChanged(data) {
+  return (data.oldDate || '') !== (data.classDate || '')
+    || (data.oldStartTime || '') !== (data.classStartTime || '');
+}
+
+function classCancelledHtml(data) {
+  const firstName = htmlEscape((data.userName || 'Kedves').split(' ').slice(-1)[0]);
+  return emailWrapper(`
+    <p style="margin:0 0 16px;font-size:16px;color:#3f2b17;">Kedves <strong>${firstName}</strong>!</p>
+    <p style="margin:0 0 20px;font-size:15px;color:#5e4229;">
+      Sajnáljuk, de az alábbi óra elmarad. A foglalásod ezzel megszűnik, neked nincs teendőd.
+    </p>
+    ${classDetailsTable(data)}
+    <p style="margin:0 0 16px;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      Az elmaradt óra miatt nem keletkezik fizetési kötelezettséged, és a bérletedből sem vonunk le alkalmat.
+    </p>
+    <p style="margin:0 0 20px;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      Nézz körül az órarendben, és foglalj egy másik időpontot.
+    </p>
+    ${emailButton(`${SITE_URL}/`, 'Órarend megnyitása')}
+    <p style="margin:0;font-size:13px;color:#7d5a3c;line-height:1.6;text-align:center;">
+      Ha az órát elmentetted a naptáradba, kérünk, töröld onnan.
+    </p>
+  `);
+}
+
+// data: az óra új adatai (classDetailsTable mezői + classDate), a régiek
+// (oldDate, oldStartTime, oldLocation) és freeCancelUntil (Date).
+function classMovedHtml(data) {
+  const firstName = htmlEscape((data.userName || 'Kedves').split(' ').slice(-1)[0]);
+  const timeChanged = noticeTimeChanged(data);
+  const what = timeChanged ? 'az időpontja' : 'a helyszíne';
+  const oldLine = timeChanged
+    ? `Korábbi időpont: <strong>${htmlEscape(formatHungarianDate(data.oldDate))} ${htmlEscape(data.oldStartTime)}</strong>`
+    : data.oldLocation
+      ? `Korábbi helyszín: <strong>${htmlEscape(data.oldLocation)}</strong>`
+      : '';
+  const newName = timeChanged ? 'új időpontra' : 'új helyszínre';
+  const notGood = timeChanged ? 'az új időpont' : 'az új helyszín';
+
+  const classStart = getClassStartDate({ date: data.classDate, startTime: data.classStartTime });
+  const freeUntil = toDateOrNull(data.freeCancelUntil);
+  const untilStart = !freeUntil || freeUntil.getTime() >= classStart.getTime();
+  const deadline = untilStart ? 'az óra kezdetéig' : `${htmlEscape(formatBudapestDateTime(freeUntil))}-ig`;
+
+  return emailWrapper(`
+    <p style="margin:0 0 16px;font-size:16px;color:#3f2b17;">Kedves <strong>${firstName}</strong>!</p>
+    <p style="margin:0 0 12px;font-size:15px;color:#5e4229;">
+      Megváltozott annak az órának ${what}, amelyre foglalásod van.
+    </p>
+    ${oldLine ? `<p style="margin:0 0 20px;font-size:14px;color:#5c3d2e;">${oldLine}</p>` : ''}
+    ${classDetailsTable(data)}
+    <p style="margin:0 0 12px;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      A foglalásod az ${newName} érvényes. Ha így is jó neked, nincs teendőd.
+    </p>
+    <p style="margin:0 0 20px;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      Ha ${notGood} nem megfelelő, <strong>${deadline}</strong> díjmentesen lemondhatod a Foglalásaim oldalon.
+    </p>
+    ${emailButton(`${SITE_URL}/bookings.html`, 'Foglalásaim megnyitása')}
+    ${untilStart ? '' : `<p style="margin:0 0 16px;font-size:13px;color:#7d5a3c;line-height:1.6;">
+      Ezután a szokásos szabály érvényes: online az óra kezdete előtt 48 órával mondható le.
+    </p>`}
+    ${timeChanged ? `<p style="margin:0 0 12px;font-size:13px;color:#7d5a3c;line-height:1.6;text-align:center;">
+      Ha a régi időpontot elmentetted a naptáradba, kérünk, javítsd át.
+    </p>
+    <p style="margin:0;font-size:13px;text-align:center;">
+      <a href="${googleCalendarUrl(data)}" target="_blank" style="color:#7d5a3c;font-weight:600;">Új időpont a Google Naptárba</a>
+    </p>` : ''}
+  `);
+}
+
+function waitlistClassCancelledHtml(data) {
+  const firstName = htmlEscape((data.userName || 'Kedves').split(' ').slice(-1)[0]);
+  return emailWrapper(`
+    <p style="margin:0 0 16px;font-size:16px;color:#3f2b17;">Kedves <strong>${firstName}</strong>!</p>
+    <p style="margin:0 0 20px;font-size:15px;color:#5e4229;">
+      Az alábbi óra, amelynek a várólistáján szerepeltél, elmarad. A várólistáról levettünk, nincs teendőd.
+    </p>
+    ${classDetailsTable(data)}
+    ${emailButton(`${SITE_URL}/`, 'Órarend megnyitása')}
+  `);
+}
+
+// A vendégnek szóló levél tárgya. kind: 'cancelled' | 'moved'.
+function classChangeSubject({ kind, details }) {
+  const title = singleLineText(details.classTitle);
+  const when = `${singleLineText(details.dateStr)} ${singleLineText(details.classStartTime)}`;
+  if (kind === 'cancelled') return `Elmarad az óra: ${title} (${when})`;
+  return noticeTimeChanged(details) ? `Új időpont: ${title}, ${when}` : `Új helyszín: ${title} (${when})`;
+}
+
+function adminClassChangeSubject({ kind, details, notifiedCount, failedCount = 0, timeChanged = true }) {
+  const title = singleLineText(details.classTitle);
+  const when = `${singleLineText(details.dateStr)} ${singleLineText(details.classStartTime)}`;
+  // A tárgyból is látsszon, ha valakit nem sikerült értesíteni.
+  const tail = `${notifiedCount} foglaló értesítve${failedCount > 0 ? `, ${failedCount} értesítés sikertelen` : ''}`;
+  if (kind === 'cancelled') return `Óra lemondva: ${title} (${when}), ${tail}`;
+  return timeChanged
+    ? `Óra áthelyezve: ${title}, új időpont ${when}, ${tail}`
+    : `Óra helyszíne módosult: ${title} (${when}), ${tail}`;
+}
+
+// Egy összesítő az adminnak eseményenként. notified: akik levelet kaptak;
+// retry: akiknek a levelét a reggeli söprés még időben pótolja; lost: akiknél
+// az óra a következő söprés előtt kezdődik; invalid: akiknek nincs használható címük.
+function adminClassChangeHtml({ kind, details, timeChanged = true, notified = [], retry = [], lost = [], invalid = [], waitlistRemoved = 0, waitlistEmailFailed = false }) {
+  const person = (p) => `${htmlEscape(p.userName || 'Névtelen')} (${htmlEscape(p.userEmail || 'nincs e-mail-cím')})`;
+  const list = (people) => `
+    <ul style="margin:0 0 20px;padding-left:20px;font-size:14px;color:#3f2b17;line-height:1.7;">
+      ${people.map((p) => `<li>${person(p)}</li>`).join('')}
+    </ul>`;
+  const warning = (text) => `<p style="margin:0 0 8px;font-size:14px;color:#a02c20;">${text}</p>`;
+  const headline = kind === 'cancelled' ? 'Óra lemondva' : timeChanged ? 'Óra áthelyezve' : 'Óra helyszíne módosult';
+  return emailWrapper(`
+    <p style="margin:0 0 16px;font-size:16px;color:#3f2b17;">Kedves Admin!</p>
+    <p style="margin:0 0 20px;font-size:15px;color:#5e4229;"><strong>${headline}</strong></p>
+    ${classDetailsTable(details)}
+    ${notified.length ? `<p style="margin:0 0 8px;font-size:14px;color:#5c3d2e;">Az alábbi vendégek kaptak értesítést:</p>${list(notified)}` : ''}
+    ${kind === 'cancelled' ? `<p style="margin:0 0 20px;font-size:14px;color:#5c3d2e;">Várólistáról levéve: ${Number(waitlistRemoved) || 0} fő.</p>` : ''}
+    ${waitlistEmailFailed ? '<p style="margin:0 0 20px;font-size:14px;color:#a02c20;">Figyelem: a várólistásoknak szóló e-mailt nem sikerült elküldeni.</p>' : ''}
+    ${retry.length ? `${warning(`Figyelem: ${retry.length} címzettnek nem sikerült elküldeni az e-mailt, a rendszer reggel 8 órakor újra megpróbálja:`)}${list(retry)}` : ''}
+    ${lost.length ? `${warning(`Figyelem: ${lost.length} címzettnek nem sikerült elküldeni az e-mailt. Ezeket a vendégeket a rendszer már nem tudja időben értesíteni, kérlek, szólj nekik.`)}${list(lost)}` : ''}
+    ${invalid.length ? `${warning('Ezeknek a vendégeknek nincs érvényes e-mail-címük, ezért nem kaptak értesítést, kérlek, szólj nekik:')}${list(invalid)}` : ''}
+    ${kind === 'cancelled' ? `<p style="margin:0;font-size:13px;color:#7d5a3c;line-height:1.6;">
+      A vendégeknek azt írtuk, hogy a bérletükből nem vonunk le alkalmat. Ha valakinél már levontad, kérlek, írd vissza.
+    </p>` : ''}
+  `);
+}
+
+// Ha a foglalások frissítése (és így az értesítés) el sem indult: az adminnak kell szólnia.
+function adminClassSyncFailedSubject({ details }) {
+  const title = singleLineText(details.classTitle);
+  const when = `${singleLineText(details.dateStr)} ${singleLineText(details.classStartTime)}`;
+  return `Nem sikerült értesíteni a foglalókat: ${title} (${when})`;
+}
+
+function adminClassSyncFailedHtml({ kind, details }) {
+  const what = kind === 'cancelled' ? 'Az órát lemondtad.' : 'Az óra időpontja vagy helyszíne megváltozott.';
+  return emailWrapper(`
+    <p style="margin:0 0 16px;font-size:16px;color:#3f2b17;">Kedves Admin!</p>
+    <p style="margin:0 0 20px;font-size:15px;color:#a02c20;">
+      <strong>Nem sikerült értesíteni a foglalókat erről az óráról, kérlek, szólj nekik.</strong>
+    </p>
+    ${classDetailsTable(details)}
+    <p style="margin:0 0 12px;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      ${what} A rendszer hibája miatt a foglalók nem, vagy nem mind kaptak erről e-mailt,
+      és lehet, hogy a Foglalásaim oldalon még a korábbi állapotot látják.
+    </p>
+    <p style="margin:0;font-size:14px;color:#5c3d2e;line-height:1.7;">
+      A foglalók névsorát az admin felületen, az óra résztvevőinél találod.
     </p>
   `);
 }
@@ -658,6 +1002,9 @@ exports.createAdminBooking = onCall({ region: REGION }, async (request) => {
     }
 
     const cls = classSnap.data();
+    if (cls.archived === true) {
+      throw new HttpsError('failed-precondition', 'Lemondott vagy archivált órára nem lehet foglalni.');
+    }
     const current = Number(cls.currentBookings) || 0;
     const max = Number(cls.maxCapacity) || 0;
     if (current >= max) {
@@ -709,6 +1056,10 @@ exports.cancelBooking = onCall({ region: REGION }, async (request) => {
     const booking = bookingSnap.data();
     if (!actorIsAdmin && booking.userId !== uid) {
       throw new HttpsError('permission-denied', 'Ehhez a foglaláshoz nincs jogosultságod.');
+    }
+    // Elmaradt óra: a foglalás már megszűnt, a vendégnek nincs mit lemondania.
+    if (!actorIsAdmin && booking.classCancelled === true) {
+      throw new HttpsError('failed-precondition', 'Ez az óra elmaradt, nincs teendőd.');
     }
     if (!actorIsAdmin && !canCancelBookingData(booking)) {
       throw new HttpsError('failed-precondition', 'A foglalás már nem mondható le online.');
@@ -818,6 +1169,9 @@ exports.onBookingDeleted = onDocumentDeleted(
   async (event) => {
     const data = event.data.data();
     if (!data) return;
+    // Elmaradt óra foglalása (például fióktörléskor): a vendég már kapott
+    // levelet arról, hogy az óra elmarad, „Sikeresen lemondtad" levél nem jár.
+    if (data.classCancelled === true) return;
 
     const { userEmail, userName, classTitle, classDate, classStartTime, classDuration, classLocation, instructorName } = data;
 
@@ -852,26 +1206,478 @@ exports.onBookingDeleted = onDocumentDeleted(
 );
 
 // ═══════════════════════════════════════════════════════════
-//  1.2 VÁRÓLISTA ÉRTESÍTÉS
+//  1.2 ELMARADÓ ÉS ÁTHELYEZETT ÓRÁK
+//     A classes trigger első fele. Az óra az igazság forrása: a
+//     foglalásokba másolt adatokat (cím, nap, kezdés, helyszín...)
+//     mindig az óra MOSTANI állapotához igazítja, tranzakcióban
+//     újraolvasva. Levél csak akkor megy, ha maga az esemény is
+//     elmaradás vagy áthelyezés volt.
+//
+//     Idempotencia: a foglaláson a noticePending jelzi, hogy levél
+//     jár. Egy foglalást csak az a futás „szerez meg", amelyik a
+//     tranzakcióban beírta rá a jelölést, így ismételt vagy
+//     párhuzamos futás nem küld második levelet. Ha a küldés nem
+//     sikerül, a jelölés marad, és a reggeli söprés pótolja. Ha
+//     pótolni már nem lehet (az óra előbb kezdődik, vagy nincs
+//     használható cím), a foglalás noticeFailedAt jelölést kap,
+//     és az admin összesítője kéri, hogy ő szóljon a vendégnek.
+// ═══════════════════════════════════════════════════════════
+function hasValidEmail(value) {
+  return typeof value === 'string' && value.includes('@');
+}
+
+function newNoticeId() {
+  return globalThis.crypto.randomUUID();
+}
+
+// A foglalás másolt mezői közül azok, amelyek eltérnek az órától.
+function bookingFieldDiff(booking, fields) {
+  const patch = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === 'classStartTimestamp') {
+      const current = toDateOrNull(booking.classStartTimestamp);
+      if (!current || current.getTime() !== value.toDate().getTime()) patch[key] = value;
+    } else if (booking[key] !== value) {
+      patch[key] = value;
+    }
+  }
+  return patch;
+}
+
+// Áthelyezett óra díjmentes lemondási határideje: a levél idejétől 48 óra,
+// de legfeljebb az óra kezdete.
+function freeCancelDeadline(now, classStart) {
+  return new Date(Math.min(now.getTime() + RESCHEDULE_FREE_CANCEL_HOURS * 60 * 60 * 1000, classStart.getTime()));
+}
+
+// Egy tranzakció: az óra mostani állapotához igazítja a foglalásokat és a
+// várólistát. Visszaadja, mely foglalásokra jár levél (acquired), mely
+// várólista-bejegyzések törlődtek (removed), és maradt-e még tennivaló (capped).
+// eventBefore: az óra állapota az esemény előtt (a trigger before adata).
+async function syncClassCopiesOnce(classId, kind, eventBefore = null) {
+  const classRef = db.collection('classes').doc(classId);
+  const bookingsQuery = db.collection('bookings').where('classId', '==', classId);
+  const waitlistQuery = db.collection('waitlist').where('classId', '==', classId);
+
+  return db.runTransaction(async (transaction) => {
+    const [classSnap, bookingsSnap, waitlistSnap] = await Promise.all([
+      transaction.get(classRef),
+      transaction.get(bookingsQuery),
+      transaction.get(waitlistQuery)
+    ]);
+    const outcome = { cls: null, acquired: [], removed: [], capped: false };
+    if (!classSnap.exists) return outcome;
+
+    const cls = classSnap.data();
+    const classStart = getClassStartDate(cls);
+    if (Number.isNaN(classStart.getTime())) return outcome;
+    outcome.cls = cls;
+
+    const now = new Date();
+    const nowStamp = Timestamp.fromDate(now);
+    const fields = bookingFieldsFromClass(cls, classStart);
+    // Az esemény előtt már lezajlott órát írt-e át az admin?
+    const beforeStart = eventBefore ? getClassStartDate(eventBefore) : new Date(NaN);
+    const classWasPast = !Number.isNaN(beforeStart.getTime()) && beforeStart <= now;
+    const isOwnPast = (booking) => {
+      const ownStart = bookingStartDate(booking);
+      return Boolean(ownStart) && ownStart <= now;
+    };
+    let writes = 0;
+    const hasRoom = () => {
+      if (writes < MAX_TX_WRITES) return true;
+      outcome.capped = true;
+      return false;
+    };
+
+    if (cls.archived === true) {
+      // Elmaradás: csak ha az esemény is az volt, az admin kifejezetten lemondta
+      // (cancelledAt), és az óra még nem kezdődött el.
+      if (kind !== 'cancelled' || !cls.cancelledAt || classStart <= now) return outcome;
+
+      for (const docSnap of bookingsSnap.docs) {
+        const booking = docSnap.data();
+        if (booking.classCancelled === true) continue;
+        // Egy korábbi, már lezajlott alkalom foglalása nem ehhez az alkalomhoz
+        // tartozik: nem kap levelet, és a múltja (nap, statisztika) érintetlen marad.
+        if (isOwnPast(booking)) continue;
+        if (!hasRoom()) break;
+        const patch = {
+          ...bookingFieldDiff(booking, fields),
+          classCancelled: true,
+          classCancelledAt: nowStamp,
+          noticePending: true,
+          notice: { id: newNoticeId(), kind: 'cancelled', createdAt: nowStamp }
+        };
+        const local = { ...booking, ...patch };
+        // Egy korábbi áthelyezés díjmentes ablakának itt már nincs értelme.
+        if ('freeCancelUntil' in booking) {
+          patch.freeCancelUntil = FieldValue.delete();
+          delete local.freeCancelUntil;
+        }
+        transaction.update(docSnap.ref, patch);
+        writes += 1;
+        outcome.acquired.push({ ref: docSnap.ref, booking: local });
+      }
+      for (const docSnap of waitlistSnap.docs) {
+        if (!hasRoom()) break;
+        transaction.delete(docSnap.ref);
+        writes += 1;
+        outcome.removed.push(docSnap.data());
+      }
+      return outcome;
+    }
+
+    for (const docSnap of bookingsSnap.docs) {
+      const booking = docSnap.data();
+      if (booking.classCancelled === true) continue;
+      const patch = bookingFieldDiff(booking, fields);
+      // Ha az admin egy már lezajlott órát ír át új napra, a régi résztvevők
+      // foglalása a saját napján marad, és emlékeztetőt sem kap többé. A múltba
+      // írt óra sem viszi magával a foglalásokat.
+      // Jövőbeli óránál viszont az elmúlt napot őrző foglalás is az órához
+      // igazodik: az ilyen foglalás egy korábbi, még nem szinkronizált
+      // áthelyezésből maradt hátra, a vendég valójában erre az órára jön.
+      const ownPast = isOwnPast(booking);
+      const finished = classWasPast && ownPast;
+      if (finished || classStart <= now) {
+        delete patch.classDate;
+        delete patch.classStartTime;
+        delete patch.classStartTimestamp;
+      }
+      if (finished && booking.reminderSent !== true) patch.reminderSent = true;
+      if (!Object.keys(patch).length) continue;
+      if (!hasRoom()) break;
+      // Új napra új emlékeztető jár.
+      if ('classDate' in patch) patch.reminderSent = false;
+
+      if (kind === 'moved') {
+        // Ha az előző áthelyezés levele régóta nem ment ki, a vendég a legelső
+        // időpontot ismeri: az marad a „korábbi" a levélben. A friss függő
+        // értesítés levele viszont még úton lehet, ahhoz nem nyúlunk: új
+        // értesítés készül a foglalás mostani értékeiből.
+        const pendingSince = booking.noticePending === true && booking.notice?.kind === 'moved'
+          ? toDateOrNull(booking.notice.createdAt)
+          : null;
+        const unsent = Boolean(pendingSince)
+          && now.getTime() - pendingSince.getTime() >= NOTICE_MERGE_MIN_AGE_MINUTES * 60 * 1000;
+        // Az elmúlt napot őrző (elcsúszott) foglalásnál a „korábbi" az óra esemény
+        // előtti állapota: így csak arról megy levél, amit ez az esemény változtatott.
+        const old = unsent
+          ? { oldDate: booking.notice.oldDate || '', oldStartTime: booking.notice.oldStartTime || '', oldLocation: booking.notice.oldLocation || '' }
+          : ownPast && eventBefore
+            ? { oldDate: eventBefore.date || '', oldStartTime: eventBefore.startTime || '', oldLocation: eventBefore.location || '' }
+            : { oldDate: booking.classDate || '', oldStartTime: booking.classStartTime || '', oldLocation: booking.classLocation || '' };
+        const oldStart = getClassStartDate({ date: old.oldDate, startTime: old.oldStartTime });
+        const timeChanged = old.oldDate !== fields.classDate || old.oldStartTime !== fields.classStartTime;
+        const placeChanged = fields.classLocation !== '' && old.oldLocation !== fields.classLocation;
+
+        if (unsent && !timeChanged && old.oldLocation === fields.classLocation) {
+          // Az óra visszakerült oda, ahol a vendég tudja: nincs miről írni.
+          patch.noticePending = false;
+          patch.notice = FieldValue.delete();
+          patch.freeCancelUntil = FieldValue.delete();
+        } else if ((timeChanged || placeChanged) && classStart > now && oldStart > now) {
+          patch.noticePending = true;
+          patch.notice = { id: newNoticeId(), kind: 'moved', createdAt: nowStamp, ...old };
+          patch.freeCancelUntil = Timestamp.fromDate(freeCancelDeadline(now, classStart));
+          outcome.acquired.push({ ref: docSnap.ref, booking: { ...booking, ...patch } });
+        }
+      }
+      transaction.update(docSnap.ref, patch);
+      writes += 1;
+    }
+
+    // A várólista-bejegyzés csendben követi az órát (a Foglalásaim oldal ebből ír dátumot).
+    const waitlistTitle = String(cls.title || '').slice(0, 200);
+    for (const docSnap of waitlistSnap.docs) {
+      const entry = docSnap.data();
+      const patch = {};
+      if (entry.classDate !== fields.classDate) patch.classDate = fields.classDate;
+      if (entry.classTitle !== waitlistTitle) patch.classTitle = waitlistTitle;
+      if (!Object.keys(patch).length) continue;
+      if (!hasRoom()) break;
+      transaction.update(docSnap.ref, patch);
+      writes += 1;
+    }
+    return outcome;
+  });
+}
+
+// A levél csak akkor számít elküldöttnek, ha a foglaláson még ugyanaz az
+// értesítés függ (közben jöhetett újabb áthelyezés, annak saját levele lesz).
+// failed: a levél nem ment ki, és már nem is fog (az admin felület ezt mutatja).
+async function markNoticeSent(ref, noticeId, { sent = true, failed = false } = {}) {
+  return db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(ref);
+    if (!snap.exists) return false;
+    const data = snap.data();
+    if (data.noticePending !== true || data.notice?.id !== noticeId) return false;
+    const patch = { noticePending: false };
+    if (sent) {
+      patch.noticeSentAt = FieldValue.serverTimestamp();
+      if ('noticeFailedAt' in data) patch.noticeFailedAt = FieldValue.delete();
+    } else if (failed) {
+      patch.noticeFailedAt = FieldValue.serverTimestamp();
+    }
+    transaction.update(ref, patch);
+    return true;
+  });
+}
+
+// A késve küldött áthelyezési levél előtt: a díjmentes ablak a levéltől számít.
+// false, ha a foglaláson közben már másik értesítés függ.
+async function renewFreeCancelWindow(ref, noticeId, freeCancelUntil) {
+  return db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(ref);
+    if (!snap.exists) return false;
+    const data = snap.data();
+    if (data.noticePending !== true || data.notice?.id !== noticeId) return false;
+    transaction.update(ref, { freeCancelUntil });
+    return true;
+  });
+}
+
+// Levelek küldése százas csomagokban. Minden elem (item.email) kap egy
+// delivery értéket:
+//   'sent'    elment,
+//   'retry'   átmeneti hiba, később érdemes újrapróbálni,
+//   'invalid' erre a címre nem lehet levelet küldeni.
+// Ha a csomag hibás kérés miatt bukik (jellemzően egyetlen rossz cím miatt),
+// címzettenként megy újra, hogy a többiek megkapják a levelet.
+// Egy levél külön: 429-re (túl sok kérés) egy újrapróba rövid várakozás után.
+async function deliverSingleEmail({ apiKey, email }) {
+  let error;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await sendEmail({ apiKey, ...email });
+      return 'sent';
+    } catch (err) {
+      error = err;
+      if (Number(err?.status) !== 429 || attempt > 0) break;
+      await pause(EMAIL_RETRY_DELAY_MS);
+    }
+  }
+  const delivery = isResendRequestError(error) ? 'invalid' : 'retry';
+  console.error(`Class change single email error (${delivery}):`, error.message);
+  return delivery;
+}
+
+async function deliverEmails({ apiKey, items }) {
+  for (let i = 0; i < items.length; i += RESEND_BATCH_SIZE) {
+    const chunk = items.slice(i, i + RESEND_BATCH_SIZE);
+    try {
+      await sendEmailBatchWithRetry({ apiKey, emails: chunk.map((item) => item.email) });
+      chunk.forEach((item) => { item.delivery = 'sent'; });
+      continue;
+    } catch (err) {
+      console.error('Class change email error:', err.message);
+      if (!isResendRequestError(err)) {
+        chunk.forEach((item) => { item.delivery = 'retry'; });
+        continue;
+      }
+    }
+    for (const item of chunk) {
+      await pause(EMAIL_SINGLE_GAP_MS);
+      item.delivery = await deliverSingleEmail({ apiKey, email: item.email });
+    }
+    // A következő hívás (újabb csomag vagy az admin összesítője) előtt is szünet.
+    await pause(EMAIL_SINGLE_GAP_MS);
+    // Ha több címzett közül senkinek nem ment el a levél, az nem a címek hibája,
+    // hanem a kérésé: ezek függőben maradnak, az újrapróbálás szabálya szerint.
+    if (chunk.length > 1 && !chunk.some((item) => item.delivery === 'sent')) {
+      chunk.forEach((item) => { if (item.delivery === 'invalid') item.delivery = 'retry'; });
+    }
+  }
+}
+
+// A foglalásból (az óra friss másolatából) és a rajta lévő értesítésből
+// a vendégnek szóló levél. null, ha az értesítés hibás.
+function buildBookingNoticeEmail(booking) {
+  const notice = booking.notice;
+  if (!notice || !booking.classDate || (notice.kind !== 'cancelled' && notice.kind !== 'moved')) return null;
+  const details = {
+    userName:       booking.userName,
+    classTitle:     booking.classTitle || '',
+    classDate:      booking.classDate,
+    dateStr:        formatHungarianDate(booking.classDate),
+    classStartTime: booking.classStartTime || '',
+    classDuration:  booking.classDuration,
+    classLocation:  booking.classLocation || '',
+    instructorName: booking.instructorName || ''
+  };
+  if (notice.kind === 'cancelled') {
+    return { to: booking.userEmail, subject: classChangeSubject({ kind: 'cancelled', details }), html: classCancelledHtml(details) };
+  }
+  const moved = {
+    ...details,
+    oldDate:         notice.oldDate || booking.classDate,
+    oldStartTime:    notice.oldStartTime || '',
+    oldLocation:     notice.oldLocation || '',
+    freeCancelUntil: toDateOrNull(booking.freeCancelUntil)
+  };
+  return { to: booking.userEmail, subject: classChangeSubject({ kind: 'moved', details: moved }), html: classMovedHtml(moved) };
+}
+
+function classDetailsFromClass(cls) {
+  return {
+    classTitle:     cls.title || '',
+    dateStr:        formatHungarianDate(cls.date),
+    classStartTime: cls.startTime || '',
+    classDuration:  Number(cls.duration) || 60,
+    classLocation:  cls.location || '',
+    instructorName: cls.instructorName || ''
+  };
+}
+
+// Soha nem dob hibát: a trigger második felét (felszabadult hely) nem akaszthatja meg.
+async function handleClassScheduleChange(classId, before, after) {
+  const kind = classChangeKind(before, after);
+  if (kind === 'none') return;
+
+  try {
+    let cls = null;
+    const acquired = [];
+    const removed = [];
+    let syncFailed = false;
+    // Egy tranzakció legfeljebb MAX_TX_WRITES írást visz, a többit a következő kör.
+    for (let round = 0; round < 10; round += 1) {
+      let outcome;
+      try {
+        outcome = await syncClassCopiesOnce(classId, kind, before);
+      } catch (err) {
+        syncFailed = true;
+        console.error(`Class ${kind} sync failed for class ${classId}:`, err.message);
+        break;
+      }
+      cls = outcome.cls || cls;
+      acquired.push(...outcome.acquired);
+      removed.push(...outcome.removed);
+      if (!outcome.capped) break;
+    }
+
+    const apiKey = RESEND_API_KEY.value();
+
+    // Ha a foglalások frissítése elbukott, a foglalók (vagy egy részük) nem kap
+    // levelet, és pótlás sincs: az admin tudjon róla, hogy neki kell szólnia.
+    if (syncFailed && (kind === 'cancelled' || kind === 'moved')) {
+      try {
+        const details = classDetailsFromClass(cls || after);
+        await sendEmail({
+          apiKey,
+          to: ADMIN_EMAIL,
+          subject: adminClassSyncFailedSubject({ details }),
+          html: adminClassSyncFailedHtml({ kind, details })
+        });
+      } catch (err) {
+        console.error('Class sync failure admin email error:', err.message);
+      }
+    }
+    if (!cls || (!acquired.length && !removed.length)) return;
+
+    const queue = [];
+    const invalidItems = [];
+    for (const item of acquired) {
+      const email = hasValidEmail(item.booking.userEmail) ? buildBookingNoticeEmail(item.booking) : null;
+      if (email) queue.push({ ...item, email });
+      else invalidItems.push(item); // nincs kinek írni
+    }
+
+    // Az elmaradó óra várólistásai ugyanabban a csomagban kapnak levelet.
+    const details = classDetailsFromClass(cls);
+    const seenWaitlistUsers = new Set();
+    for (const entry of removed) {
+      if (!hasValidEmail(entry.userEmail) || seenWaitlistUsers.has(entry.userId)) continue;
+      seenWaitlistUsers.add(entry.userId);
+      queue.push({
+        waitlist: true,
+        email: {
+          to: entry.userEmail,
+          subject: classChangeSubject({ kind: 'cancelled', details }),
+          html: waitlistClassCancelledHtml({ ...details, userName: entry.userName })
+        }
+      });
+    }
+
+    const sweepAt = nextNoticeSweepAt(new Date());
+    await deliverEmails({ apiKey, items: queue });
+
+    const bookers = queue.filter((item) => !item.waitlist);
+    const sentItems = bookers.filter((item) => item.delivery === 'sent');
+    const retryItems = bookers.filter((item) => item.delivery === 'retry');
+    invalidItems.push(...bookers.filter((item) => item.delivery === 'invalid'));
+    const waitlistEmailFailed = queue.some((item) => item.waitlist && item.delivery !== 'sent');
+    // A reggeli söprés csak el nem kezdődött óráról küld levelet: ha az óra
+    // előbb kezdődik, a ki nem ment levél már nem pótolható.
+    const recoverable = getClassStartDate(cls) > sweepAt;
+    const lostItems = recoverable ? [] : retryItems;
+
+    // A pótolható hibáknál a noticePending marad, azt a reggeli söprés intézi.
+    const marks = await Promise.allSettled([
+      ...sentItems.map((item) => markNoticeSent(item.ref, item.booking.notice.id)),
+      ...[...lostItems, ...invalidItems].map((item) => markNoticeSent(item.ref, item.booking.notice.id, { sent: false, failed: true }))
+    ]);
+    const failedMarks = marks.filter((result) => result.status === 'rejected').length;
+    console.log(`Class ${kind} notice for class ${classId}: ${queue.filter((item) => item.delivery === 'sent').length} sent, `
+      + `${retryItems.length} failed, ${invalidItems.length} without usable address${failedMarks ? ` (${failedMarks} mark(s) failed)` : ''}`);
+
+    // Egy összesítő az adminnak, ha volt (vagy lett volna) kinek írni.
+    if (!queue.length && !invalidItems.length) return;
+    try {
+      const timeChanged = acquired.some((item) => item.booking.notice.kind === 'moved'
+        && noticeTimeChanged({ ...item.booking.notice, classDate: item.booking.classDate, classStartTime: item.booking.classStartTime }));
+      const people = (items) => items.map((item) => item.booking);
+      await sendEmail({
+        apiKey,
+        to: ADMIN_EMAIL,
+        subject: adminClassChangeSubject({
+          kind, details, timeChanged,
+          notifiedCount: sentItems.length,
+          failedCount: retryItems.length + invalidItems.length
+        }),
+        html: adminClassChangeHtml({
+          kind, details, timeChanged,
+          notified: people(sentItems),
+          retry: recoverable ? people(retryItems) : [],
+          lost: people(lostItems),
+          invalid: people(invalidItems),
+          waitlistRemoved: removed.length,
+          waitlistEmailFailed
+        })
+      });
+    } catch (err) {
+      console.error('Class change admin email error:', err.message);
+    }
+  } catch (err) {
+    console.error(`handleClassScheduleChange error for class ${classId}:`, err.message);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  1.3 VÁRÓLISTA ÉRTESÍTÉS
 //     Firestore trigger: /classes/{id} módosul. Ha az óra tele
 //     volt és most van benne szabad hely, a várólistán lévők
 //     mindegyike egyszerre kap emailt (aki először foglal, azé).
 //
 //     FONTOS: ez a függvény SOHA nem írhat a classes dokumentumba,
-//     különben önmagát indítaná újra. Csak a waitlist bejegyzésekre
-//     ír (lastNotifiedAt, notifyCount).
+//     különben önmagát indítaná újra. Csak a foglalásokra
+//     (másolt óraadatok, értesítési mezők) és a waitlist
+//     bejegyzésekre ír (lastNotifiedAt, notifyCount, törlés).
 // ═══════════════════════════════════════════════════════════
 exports.notifyWaitlistOnSpotFreed = onDocumentUpdated(
   { document: 'classes/{classId}', secrets: [RESEND_API_KEY], region: REGION },
   async (event) => {
     const before = event.data?.before?.data();
     const after  = event.data?.after?.data();
+    const classId = event.params.classId;
+
+    await handleClassScheduleChange(classId, before, after);
+
     if (!spotWasFreed(before, after) || after.archived === true) return;
 
     const classStart = getClassStartDate(after);
     if (Number.isNaN(classStart.getTime()) || classStart <= new Date()) return;
 
-    const classId = event.params.classId;
     const [waitlistSnap, bookingsSnap] = await Promise.all([
       db.collection('waitlist').where('classId', '==', classId).get(),
       db.collection('bookings').where('classId', '==', classId).get()
@@ -927,51 +1733,142 @@ exports.notifyWaitlistOnSpotFreed = onDocumentUpdated(
 // ═══════════════════════════════════════════════════════════
 //  2. 24 ÓRÁS EMLÉKEZTETŐ
 //     Minden nap 08:00-kor (Budapest) küldi el a másnapi
-//     foglalásokhoz az emlékeztetőt. Egyszeri küldés
-//     garantálva a reminderSent flag-gel.
+//     órák foglalóinak az emlékeztetőt. Az órákból indul (nem a
+//     foglalásokba másolt dátumból), ezért archivált (elmaradt)
+//     órára nem megy, áthelyezett óránál az új időponttal megy.
+//     Egyszeri küldés garantálva a reminderSent flag-gel.
+//
+//     Utána pótolja az elmaradó vagy áthelyezett órákról szóló,
+//     korábban el nem küldött értesítéseket (noticePending).
 // ═══════════════════════════════════════════════════════════
+async function sendClassReminders(now = new Date()) {
+  // A budapesti holnap dátuma YYYY-MM-DD formátumban
+  const tomorrowStr = budapestDateString(now, 1);
+
+  const classesSnap = await db.collection('classes')
+    .where('date', '==', tomorrowStr)
+    .get();
+  const classDocs = classesSnap.docs.filter((docSnap) => docSnap.data().archived !== true);
+
+  const perClass = await Promise.all(classDocs.map(async (classSnap) => {
+    const cls = classSnap.data();
+    const bookingsSnap = await db.collection('bookings').where('classId', '==', classSnap.id).get();
+    return bookingsSnap.docs
+      // Az elmúlt napot őrző foglalás is kap emlékeztetőt (egy korábbi áthelyezésből
+      // maradhatott hátra). A lezajlott alkalmak foglalásait a szinkron jelöli reminderSent-tel.
+      .filter((docSnap) => {
+        const booking = docSnap.data();
+        return booking.reminderSent !== true && booking.classCancelled !== true;
+      })
+      .map((docSnap) => ({ docSnap, cls }));
+  }));
+  const toRemind = perClass.flat();
+  console.log(`Sending reminders for ${toRemind.length} bookings on ${tomorrowStr} (${classDocs.length} class(es) tomorrow)`);
+
+  const results = await Promise.allSettled(
+    toRemind.map(async ({ docSnap, cls }) => {
+      const d = docSnap.data();
+      if (!d.userEmail) return;
+
+      await sendEmail({
+        apiKey:  RESEND_API_KEY.value(),
+        to:      d.userEmail,
+        subject: `Emlékeztető: ${singleLineText(cls.title)}, holnap ${singleLineText(cls.startTime)}`,
+        html:    reminderHtml({
+          userName:       d.userName,
+          classTitle:     cls.title || '',
+          classDate:      cls.date,
+          dateStr:        formatHungarianDate(cls.date),
+          classStartTime: cls.startTime || '',
+          classDuration:  Number(cls.duration) || 60,
+          classLocation:  cls.location || '',
+          instructorName: cls.instructorName || '',
+          // Áthelyezett óra: amíg a díjmentes ablak nyitva van, a levél azt írja.
+          freeCancelUntil: toDateOrNull(d.freeCancelUntil)
+        })
+      });
+
+      await docSnap.ref.update({ reminderSent: true });
+      console.log(`Reminder sent to ${d.userEmail} for ${cls.title}`);
+    })
+  );
+
+  const errors = results.filter(r => r.status === 'rejected');
+  if (errors.length) console.error(`${errors.length} reminder(s) failed`);
+}
+
+// Az elmaradó vagy áthelyezett óráról szóló levél, ha a módosításkor nem
+// sikerült elküldeni. Elkezdődött óráról vagy használható cím nélkül már nem
+// megy levél: ott a jelölés lekerül, és a foglalás noticeFailedAt-et kap.
+async function sweepPendingClassNotices() {
+  const snap = await db.collection('bookings').where('noticePending', '==', true).get();
+  const now = new Date();
+  const minAgeMs = NOTICE_SWEEP_MIN_AGE_MINUTES * 60 * 1000;
+  const queue = [];
+  let dropped = 0;
+
+  const prepared = await Promise.allSettled(snap.docs.map(async (docSnap) => {
+    const booking = docSnap.data();
+    const noticeId = booking.notice?.id;
+    const createdAt = toDateOrNull(booking.notice?.createdAt);
+    // A friss jelölést a trigger még intézheti.
+    if (createdAt && now.getTime() - createdAt.getTime() < minAgeMs) return;
+
+    const classStart = bookingStartDate(booking);
+    const sendable = hasValidEmail(booking.userEmail) && classStart && classStart > now
+      && buildBookingNoticeEmail(booking) !== null;
+    if (!sendable) {
+      if (noticeId) await markNoticeSent(docSnap.ref, noticeId, { sent: false, failed: true });
+      else await docSnap.ref.update({ noticePending: false, noticeFailedAt: FieldValue.serverTimestamp() });
+      dropped += 1;
+      return;
+    }
+
+    let current = booking;
+    if (booking.notice.kind === 'moved') {
+      // A díjmentes lemondási idő a levéltől számít: a késve küldött levél
+      // előtt újraszámoljuk, és a foglalásba is ezt írjuk.
+      const freeCancelUntil = Timestamp.fromDate(freeCancelDeadline(now, classStart));
+      if (!(await renewFreeCancelWindow(docSnap.ref, noticeId, freeCancelUntil))) return;
+      current = { ...booking, freeCancelUntil };
+    }
+    queue.push({ ref: docSnap.ref, noticeId, classStart, email: buildBookingNoticeEmail(current) });
+  }));
+
+  if (queue.length) {
+    await deliverEmails({ apiKey: RESEND_API_KEY.value(), items: queue });
+    const nextSweep = nextNoticeSweepAt(new Date());
+    await Promise.allSettled(queue.map((item) => {
+      if (item.delivery === 'sent') return markNoticeSent(item.ref, item.noticeId);
+      // Rossz cím, vagy az óra a következő söprés előtt kezdődik: nincs több próba.
+      if (item.delivery === 'invalid' || item.classStart <= nextSweep) {
+        return markNoticeSent(item.ref, item.noticeId, { sent: false, failed: true });
+      }
+      return null; // marad függőben, a következő söprés újra megpróbálja
+    }));
+  }
+
+  const sent = queue.filter((item) => item.delivery === 'sent').length;
+  const failed = queue.length - sent;
+  const errors = prepared.filter(r => r.status === 'rejected');
+  if (snap.size) console.log(`Pending class notices: ${snap.size} found, ${sent} sent, ${dropped} dropped`);
+  if (failed) console.error(`${failed} pending class notice(s) could not be sent`);
+  if (errors.length) console.error(`${errors.length} pending class notice(s) failed`, errors.map(e => e.reason?.message));
+}
+
 exports.sendDailyReminders = onSchedule(
   { schedule: 'every day 08:00', timeZone: 'Europe/Budapest', secrets: [RESEND_API_KEY], region: REGION },
   async () => {
-    // Holnap dátuma YYYY-MM-DD formátumban
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowStr = tomorrow.toISOString().split('T')[0];
-
-    const snap = await db.collection('bookings')
-      .where('classDate', '==', tomorrowStr)
-      .get();
-
-    const docsToRemind = snap.docs.filter(d => d.data().reminderSent !== true);
-    console.log(`Sending reminders for ${docsToRemind.length} bookings on ${tomorrowStr} (${snap.docs.length} total tomorrow)`);
-
-    const results = await Promise.allSettled(
-      docsToRemind.map(async (docSnap) => {
-        const d = docSnap.data();
-        if (!d.userEmail) return;
-
-        await sendEmail({
-          apiKey:  RESEND_API_KEY.value(),
-          to:      d.userEmail,
-          subject: `Emlékeztető: ${singleLineText(d.classTitle)}, holnap ${singleLineText(d.classStartTime)}`,
-          html:    reminderHtml({
-            userName:       d.userName,
-            classTitle:     d.classTitle,
-            dateStr:        formatHungarianDate(d.classDate),
-            classStartTime: d.classStartTime,
-            classDuration:  d.classDuration,
-            classLocation:  d.classLocation,
-            instructorName: d.instructorName
-          })
-        });
-
-        await docSnap.ref.update({ reminderSent: true });
-        console.log(`Reminder sent to ${d.userEmail} for ${d.classTitle}`);
-      })
-    );
-
-    const errors = results.filter(r => r.status === 'rejected');
-    if (errors.length) console.error(`${errors.length} reminder(s) failed`);
+    try {
+      await sendClassReminders();
+    } catch (err) {
+      console.error('sendDailyReminders error:', err.message);
+    }
+    try {
+      await sweepPendingClassNotices();
+    } catch (err) {
+      console.error('Pending class notice sweep error:', err.message);
+    }
   }
 );
 

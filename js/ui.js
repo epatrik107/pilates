@@ -56,7 +56,8 @@ export function checkRateLimit(action, maxAttempts = 5, windowMs = 60000) {
 }
 
 // ── Toast notifications ─────────────────────────────────────
-export function showToast(message, type = 'success') {
+// duration: meddig látszik (ms). Hosszabb üzenethez adj többet.
+export function showToast(message, type = 'success', duration = 3500) {
   let container = document.getElementById('toast-container');
   if (!container) {
     container = document.createElement('div');
@@ -77,7 +78,7 @@ export function showToast(message, type = 'success') {
   setTimeout(() => {
     toast.classList.remove('is-shown');
     setTimeout(() => toast.remove(), 300);
-  }, 3500);
+  }, Number(duration) > 0 ? Number(duration) : 3500);
 }
 
 // ── Confirmation modal ──────────────────────────────────────

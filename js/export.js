@@ -35,7 +35,8 @@ export async function exportBookingsCSV(startDate, endDate) {
   const snap = await getDocs(q);
   const rows = snap.docs.map(d => d.data());
 
-  const header = 'Név,Email,Óra,Dátum,Időpont,Helyszín,Oktató,Megjelent';
+  // Állapot: az admin által lemondott óra foglalása megmarad, „Elmaradt" jelöléssel.
+  const header = 'Név,Email,Óra,Dátum,Időpont,Helyszín,Oktató,Megjelent,Állapot';
   const lines = rows.map(r => [
     escapeCSV(r.userName),
     escapeCSV(r.userEmail),
@@ -44,7 +45,8 @@ export async function exportBookingsCSV(startDate, endDate) {
     escapeCSV(r.classStartTime),
     escapeCSV(r.classLocation),
     escapeCSV(r.instructorName),
-    r.attended === true ? 'Igen' : r.attended === false ? 'Nem' : ''
+    r.classCancelled === true ? '' : r.attended === true ? 'Igen' : r.attended === false ? 'Nem' : '',
+    r.classCancelled === true ? 'Elmaradt' : 'Érvényes'
   ].join(','));
 
   downloadCSV([header, ...lines].join('\n'), `foglalasok_${startDate}_${endDate}.csv`);

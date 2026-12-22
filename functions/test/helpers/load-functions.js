@@ -23,6 +23,17 @@ class TestTimestamp {
 }
 
 const SERVER_TIMESTAMP = Object.freeze({ __serverTimestamp: true });
+const DELETE_FIELD = Object.freeze({ __deleteField: true });
+
+// A FieldValue.delete() jelölésű kulcsokat kiveszi, a többit felülírja.
+function applyPatch(current, patch) {
+  const next = { ...current };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === DELETE_FIELD) delete next[key];
+    else next[key] = value;
+  }
+  return next;
+}
 
 function snapshot(ref, value) {
   return {
@@ -37,6 +48,7 @@ function createFirestoreMock(initialDocuments = {}) {
   const documents = new Map(Object.entries(initialDocuments));
   const writes = [];
   let autoId = 0;
+  let transactionQueue = Promise.resolve();
 
   function documentRef(collectionName, id) {
     const resolvedId = id || `auto-${++autoId}`;
@@ -50,7 +62,7 @@ function createFirestoreMock(initialDocuments = {}) {
     ref.update = async (patch) => {
       if (!documents.has(ref.path)) throw new Error(`NOT_FOUND: ${ref.path}`);
       const current = documents.get(ref.path);
-      documents.set(ref.path, { ...current, ...patch });
+      documents.set(ref.path, applyPatch(current, patch));
       writes.push({ operation: 'update', ref, data: patch });
     };
     ref.delete = async () => {
@@ -110,7 +122,7 @@ function createFirestoreMock(initialDocuments = {}) {
     },
     update(ref, patch) {
       const current = documents.get(ref.path) || {};
-      documents.set(ref.path, { ...current, ...patch });
+      documents.set(ref.path, applyPatch(current, patch));
       writes.push({ operation: 'update', ref, data: patch });
     },
     delete(ref) {
@@ -128,8 +140,13 @@ function createFirestoreMock(initialDocuments = {}) {
         get: query.get.bind(query)
       };
     },
-    async runTransaction(callback) {
-      return callback(transaction);
+    // A valódi Firestore az ugyanazokat a dokumentumokat érintő tranzakciókat
+    // sorba állítja. Itt minden tranzakció egymás után fut, így a párhuzamos
+    // triggerfutások tesztje ugyanazt a sorrendiséget látja.
+    runTransaction(callback) {
+      const run = transactionQueue.then(() => callback(transaction));
+      transactionQueue = run.catch(() => {});
+      return run;
     }
   };
 
@@ -154,7 +171,10 @@ module.exports.__test = {
   requireString,
   getClassStartDate,
   canCancelBookingData,
+  bookingFieldsFromClass,
+  classChangeKind,
   formatHungarianDate,
+  formatBudapestDateTime,
   sendEmail,
   buildICS,
   googleCalendarUrl,
@@ -163,7 +183,21 @@ module.exports.__test = {
   spotWasFreed,
   selectWaitlistRecipients,
   sendEmailBatch,
+  sendEmailBatchWithRetry,
   waitlistSpotHtml,
+  classCancelledHtml,
+  classMovedHtml,
+  waitlistClassCancelledHtml,
+  classChangeSubject,
+  adminClassChangeSubject,
+  adminClassChangeHtml,
+  handleClassScheduleChange,
+  bookingStartDate,
+  nextNoticeSweepAt,
+  sendClassReminders,
+  reminderHtml,
+  adminClassSyncFailedSubject,
+  adminClassSyncFailedHtml,
   removeWaitlistEntriesForBooking,
   birthdayHtml,
   budapestDateParts,
@@ -176,7 +210,8 @@ module.exports.__test = {
     Timestamp: { fromDate: (date) => new TestTimestamp(date) },
     FieldValue: {
       serverTimestamp: () => SERVER_TIMESTAMP,
-      increment: (amount) => ({ __increment: amount })
+      increment: (amount) => ({ __increment: amount }),
+      delete: () => DELETE_FIELD
     }
   });
   const firebaseAdmin = { initializeApp() {}, firestore };
@@ -209,6 +244,7 @@ module.exports.__test = {
 }
 
 module.exports = {
+  DELETE_FIELD,
   SERVER_TIMESTAMP,
   TestHttpsError,
   TestTimestamp,

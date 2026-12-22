@@ -362,13 +362,31 @@ test('booking trigger skips incomplete data and contains external email failures
 });
 
 test('daily reminders contact only unsent bookings and mark success after the mocked email resolves', async () => {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const classDate = tomorrow.toISOString().split('T')[0];
+  // A budapesti holnap: az emlékeztető ezt a napot keresi.
+  const budapestDay = (ms) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date(ms));
+  let tomorrowMs = Date.now();
+  while (budapestDay(tomorrowMs) === budapestDay(Date.now())) tomorrowMs += 12 * 60 * 60 * 1000;
+  const classDate = budapestDay(tomorrowMs);
+  // Az emlékeztető az órákból indul (classes where date == holnap), ezért a
+  // fixture-ben óra-dokumentum és a foglalásokon classId is kell.
   const firestore = createFirestoreMock({
+    'classes/class-tomorrow': {
+      title: 'Pilates',
+      date: classDate,
+      startTime: '09:00',
+      duration: 60
+    },
+    'classes/class-later': {
+      title: 'Pilates',
+      date: '2999-01-01',
+      startTime: '09:00'
+    },
     'bookings/new-reminder': {
       userEmail: 'new@example.com',
       userName: 'Teszt Elek',
+      classId: 'class-tomorrow',
       classTitle: 'Pilates',
       classDate,
       classStartTime: '09:00',
@@ -376,12 +394,14 @@ test('daily reminders contact only unsent bookings and mark success after the mo
     },
     'bookings/already-sent': {
       userEmail: 'old@example.com',
+      classId: 'class-tomorrow',
       classTitle: 'Pilates',
       classDate,
       reminderSent: true
     },
     'bookings/another-day': {
       userEmail: 'other@example.com',
+      classId: 'class-later',
       classDate: '2999-01-01',
       reminderSent: false
     }
