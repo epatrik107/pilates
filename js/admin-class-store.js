@@ -2,10 +2,11 @@
 // Statisztika ebből olvas, így ugyanazt az órát nem tölti le többször.
 //
 // Alapból csak egy ablak töltődik be: az elmúlt ADMIN_WINDOW_DAYS nap és a jövő
-// órái. A régebbi órák kétféleképpen jöhetnek:
+// órái. A többi óra így jöhet:
 //   - loadOlder(): az összes régebbi óra, egyszer („Korábbiak betöltése", a
 //     Statisztika „Minden idők" nézete);
-//   - inRange(a, b): csak a kért napok (a Naptár egy régi hete).
+//   - inRange(a, b): csak a kért napok (a Naptár egy régi hete);
+//   - dayFromServer(d): egy nap órái mindig frissen (a másolás előtti ellenőrzés).
 // A régebbi órák egy közös tárban vannak (id szerint), mindhárom nézet innen olvassa őket.
 //
 // Csak régóta meglévő exportokat importál (a db-t és a getClassById-t), a
@@ -230,6 +231,7 @@ export function createAdminClassStore({ windowDays = ADMIN_WINDOW_DAYS, now = ne
     loadWindow,
     loadOlder,
     inRange,
+    dayFromServer: (d) => fetchRange(d, d),
     refreshOne,
     hasWindow: () => windowClasses !== null,
     olderLoaded: () => olderLoaded,

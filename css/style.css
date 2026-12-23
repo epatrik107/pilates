@@ -675,6 +675,12 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .admin-today-row.is-archived .admin-today-name,
 [data-theme="dark"] .admin-today-row.is-archived .admin-today-count { color: #a89886; }
 
+/* Fogyó bérletek a Bérletek fül tetején (AD12): név és állapot balra, a gomb jobbra. */
+.low-pass-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem .75rem; padding: .375rem 0; }
+.low-pass-row + .low-pass-row { border-top: 1px solid var(--sage-200); }
+.low-pass-who { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; }
+.low-pass-name { font-weight: 500; overflow-wrap: anywhere; }
+
 /* Profilkép helyőrzője, amíg a feltöltött kép be nem töltődött (vagy ha nem sikerült). */
 .admin-photo-placeholder { display: block; width: 64px; height: 64px; flex: 0 0 64px; border-radius: 50%; background: var(--sage-100); border: 2px solid var(--sage-200); }
 .admin-photo-placeholder[hidden] { display: none; }
@@ -716,7 +722,7 @@ a.text-sage:hover { color: var(--sage-700); }
 }
 .cal-time-label {
   grid-column: 1;
-  font-size: 0.6rem; color: var(--sage-400);
+  font-size: 0.6rem; color: var(--sage-600);
   text-align: right; padding: 0 0.2rem;
   border-top: 1px solid #f0f0f0;
   height: var(--cal-row-h);
@@ -743,7 +749,7 @@ a.text-sage:hover { color: var(--sage-700); }
 }
 .cal-event:hover { opacity: 0.85; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
 .cal-event-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-event-info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.8; }
+.cal-event-info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (min-width: 768px) {
   .admin-calendar-wrap { --cal-row-h: 48px; --cal-time-w: 3rem; }
@@ -759,6 +765,22 @@ a.text-sage:hover { color: var(--sage-700); }
   .cal-event { font-size: 0.5rem; padding: 1px 2px; border-left-width: 2px; }
   .cal-event-info { display: none; }
 }
+
+/* ── Naptár: a hét lapozógombjai (AD11) ───────────────────── */
+.cal-nav .btn { min-width: 44px; }
+/* 360 px alatt csak a nyíl látszik (a teljes név az aria-label). */
+@media (max-width: 359.98px) {
+  .cal-nav-word { display: none; }
+}
+
+/* Statisztika (AD11): a Bootstrap állapotszínei a kártyán 4,5:1 alatt voltak (a sárga világosban 1,6:1, sötétben mind 3,8:1). */
+.stats-range-btn { min-width: 44px; }
+#stats-tab .text-success { color: #146c43 !important; }
+#stats-tab .text-danger { color: #b02a37 !important; }
+#stats-tab .text-warning { color: #8a6100 !important; }
+[data-theme="dark"] #stats-tab .text-success { color: #75b798 !important; }
+[data-theme="dark"] #stats-tab .text-danger { color: #ea868f !important; }
+[data-theme="dark"] #stats-tab .text-warning { color: #ffda6a !important; }
 
 /* ── Misc helpers ────────────────────────────────────────── */
 .hidden { display: none !important; }
@@ -849,6 +871,9 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .btn-sage-outline:hover { background: #2a2018; }
 [data-theme="dark"] .btn-outline-secondary { border-color: #5e4829; color: #c0b0a0; }
 [data-theme="dark"] .btn-outline-secondary:hover { background: #2a2018; color: #e0d8d0; }
+/* Fókuszban és lenyomva (például a megerősítő ablak „Mégse" gombja) a Bootstrap szürke háttere a világos szöveggel 2,2:1 volt. */
+[data-theme="dark"] .btn-outline-secondary:focus-visible,
+[data-theme="dark"] .btn-outline-secondary:active { background: #2a2018; border-color: #8a6b42; color: #e0d8d0; }
 
 [data-theme="dark"] .modal-backdrop-custom { background: rgba(0,0,0,0.6); }
 [data-theme="dark"] .modal-backdrop-custom .bg-white { background-color: #1e1a16 !important; }
@@ -867,11 +892,11 @@ a.text-sage:hover { color: var(--sage-700); }
 [data-theme="dark"] .input-group .pw-toggle { border-color: #3d3020; color: var(--sage-400); }
 
 [data-theme="dark"] .cal-header { background: var(--sage-400); }
-[data-theme="dark"] .cal-header.cal-today-col { background: var(--sage-500); }
+[data-theme="dark"] .cal-header.cal-today-col { background: var(--sage-700); color: #1a1510; }
 [data-theme="dark"] .cal-row-cell { border-top-color: #2a2018; border-left-color: #1e1a16; }
 [data-theme="dark"] .cal-row-cell:hover { background: #2a2018; }
 [data-theme="dark"] .cal-row-cell.cal-today-col { background: #1a1510; }
-[data-theme="dark"] .cal-time-label { color: var(--sage-400); }
+[data-theme="dark"] .cal-time-label { color: var(--sage-600); border-top-color: #2a2018; }
 
 [data-theme="dark"] .bg-success.bg-opacity-10 { background-color: rgba(25, 135, 84, 0.15) !important; }
 [data-theme="dark"] .bg-danger.bg-opacity-10 { background-color: rgba(220, 53, 69, 0.15) !important; }

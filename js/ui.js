@@ -90,8 +90,10 @@ export function showToast(message, type = 'success', duration = 3500) {
 // Promise<boolean>: igen = true, mégse / Escape / a háttérre kattintás = false.
 // Az ablak bent tartja a fókuszt (Tab, Shift+Tab), nyitáskor a „Mégse” gombra
 // kerül (a biztonságosabb válasz), záráskor a fókusz oda tér vissza, ahonnan nyitották.
+// confirmLabel: az elsődleges gomb felirata (alapból „Igen"). A régi hívások
+// egy paraméterrel hívják, ezért a második paraméter elhagyható.
 let confirmSeq = 0;
-export function showConfirm(message) {
+export function showConfirm(message, { confirmLabel = 'Igen' } = {}) {
   return new Promise((resolve) => {
     const opener = document.activeElement;
     const id = `confirm-${++confirmSeq}`;
@@ -102,8 +104,8 @@ export function showConfirm(message) {
            aria-describedby="${id}-text" tabindex="-1">
         <p class="mb-4" id="${id}-text">${escapeHtml(message)}</p>
         <div class="d-flex justify-content-end gap-2">
-          <button type="button" id="confirm-no" class="btn btn-outline-secondary btn-sm">Mégse</button>
-          <button type="button" id="confirm-yes" class="btn btn-danger btn-sm">Igen</button>
+          <button type="button" id="confirm-no" class="btn btn-outline-secondary btn-sm btn-tap px-3">Mégse</button>
+          <button type="button" id="confirm-yes" class="btn btn-danger btn-sm btn-tap px-3">${escapeHtml(String(confirmLabel || 'Igen'))}</button>
         </div>
       </div>`;
     document.body.appendChild(overlay);

@@ -106,10 +106,11 @@
     <!-- ═══ CALENDAR TAB ═══ -->
     <div id="calendar-tab" class="hidden" role="tabpanel" aria-labelledby="tab-btn-calendar">
       <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-        <div class="btn-group">
-          <button type="button" id="cal-prev" class="btn btn-sm btn-sage-outline">&laquo; Előző</button>
-          <button type="button" id="cal-today" class="btn btn-sm btn-sage">Ma</button>
-          <button type="button" id="cal-next" class="btn btn-sm btn-sage-outline">Következő &raquo;</button>
+        <!-- A lapozás 44 px magas. Keskeny telefonon csak a nyíl látszik, a teljes név az aria-label. -->
+        <div class="btn-group cal-nav" role="group" aria-label="Hét lapozása">
+          <button type="button" id="cal-prev" class="btn btn-sm btn-sage-outline btn-tap" aria-label="Előző hét">&laquo;<span class="cal-nav-word">&nbsp;Előző</span></button>
+          <button type="button" id="cal-today" class="btn btn-sm btn-sage btn-tap" aria-label="Ugrás a mai napra">Ma</button>
+          <button type="button" id="cal-next" class="btn btn-sm btn-sage-outline btn-tap" aria-label="Következő hét"><span class="cal-nav-word">Következő&nbsp;</span>&raquo;</button>
         </div>
         <h2 id="cal-week-label" class="h6 font-display fw-semibold mb-0" style="color:var(--sage-700)"></h2>
       </div>
@@ -132,6 +133,14 @@
 
     <!-- ═══ PASSES TAB ═══ -->
     <div id="passes-tab" class="hidden" role="tabpanel" aria-labelledby="tab-btn-passes">
+      <!-- Fogyó bérletek: akiknek az aktív bérletéből 1 vagy 0 alkalom maradt (a betöltött listából). -->
+      <section id="low-passes" class="card border shadow-sm mb-3" aria-labelledby="low-passes-title" hidden>
+        <div class="card-body p-3 p-sm-4">
+          <h2 id="low-passes-title" class="h6 fw-semibold mb-2" style="color:var(--sage-700)">Fogyó bérletek</h2>
+          <ul id="low-passes-list" class="low-passes-list list-unstyled mb-0"></ul>
+          <button type="button" id="low-passes-more" class="btn btn-sage-outline btn-tap px-3 mt-2" hidden></button>
+        </div>
+      </section>
       <div class="card border shadow-sm">
         <div class="card-body p-3 p-sm-4">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -161,10 +170,10 @@
     <!-- ═══ STATS TAB ═══ -->
     <div id="stats-tab" class="hidden" role="tabpanel" aria-labelledby="tab-btn-stats">
       <div class="d-flex flex-wrap gap-2 mb-4 align-items-center">
-        <div class="btn-group" role="group">
-          <button type="button" class="btn btn-sm btn-sage stats-range-btn" data-range="week">Heti</button>
-          <button type="button" class="btn btn-sm btn-sage-outline stats-range-btn" data-range="month">Havi</button>
-          <button type="button" class="btn btn-sm btn-sage-outline stats-range-btn" data-range="all">Összesített</button>
+        <div class="btn-group" role="group" aria-label="Időszak">
+          <button type="button" class="btn btn-sm btn-sage btn-tap stats-range-btn" data-range="week" aria-pressed="true">Heti</button>
+          <button type="button" class="btn btn-sm btn-sage-outline btn-tap stats-range-btn" data-range="month" aria-pressed="false">Havi</button>
+          <button type="button" class="btn btn-sm btn-sage-outline btn-tap stats-range-btn" data-range="all" aria-pressed="false">Összesített</button>
         </div>
         <span id="stats-period-label" class="small text-muted ms-2"></span>
       </div>
@@ -603,7 +612,8 @@
   <script type="module">
     import { initNavbar, requireAdmin, showToast, showLoading, showConfirm, formatDate, escapeHtml } from './js/ui.js';
     import { createAdminClassStore, ADMIN_WINDOW_DAYS } from './js/admin-class-store.js';
-    import { renderAdminToday } from './js/admin-today.js';
+    import { renderAdminToday, waitlistBadgeHtml, isFullClass } from './js/admin-today.js';
+    import { getUpcomingWaitlistCounts } from './js/admin-waitlist.js';
     import { createClass, updateClass, deleteClass, cancelClass, getUpcomingClasses, getClassTypes, saveClassTypes, cloneWeekClasses, createRecurringClasses, saveInstructorPhoto, getInstructorPhoto, getPricing, savePricing, restoreClass, getInstagramTiles, saveInstagramTiles } from './js/classes.js';
     import { getBookingsForClass, setAttendance, getAllBookings, cancelBooking, adminBookClass } from './js/bookings.js';
     import { getWaitlistForClass } from './js/waitlist.js';
@@ -617,6 +627,28 @@
     // helyi éjfélre eső napokat (pl. a hónap utolsó napját) egy nappal korábbra tenné.
     const pad2 = (n) => String(n).padStart(2, '0');
     const localYMD = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+    // Kereséshez egységesített szöveg (AD12): ékezetek nélkül, kisbetűvel, a
+    // szélein levágva, a többszörös szóköz egy szóközzé. „Kovács  Éva" és
+    // „kovacs eva" így ugyanaz. Tiszta függvény, Firebase nélkül.
+    const normSearch = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+
+    // A kézi foglalás vendégének keresése a listában. Sorrend: pontos
+    // (egységesített) e-mail vagy név; ha nincs, az egyetlen vendég, akinek a
+    // neve vagy e-mailje tartalmazza a keresett szöveget (partial: true, a
+    // hívó ilyenkor rákérdez). Mindig a teljes vendéglistát kapja: ha előtte
+    // valakit kiszűrnénk, egy hasonló nevű másik vendég lenne az egyetlen
+    // találat. Eredmény: { user, partial? } | { many: true } | { none: true }.
+    function findGuest(users, raw) {
+      const q = normSearch(raw);
+      if (!q) return { none: true };
+      const exact = users.filter(u => normSearch(u.email) === q || normSearch(u.name) === q);
+      if (exact.length === 1) return { user: exact[0] };
+      if (exact.length > 1) return { many: true };
+      const part = users.filter(u => normSearch(u.email).includes(q) || normSearch(u.name).includes(q));
+      if (part.length === 1) return { user: part[0], partial: true };
+      return part.length > 1 ? { many: true } : { none: true };
+    }
 
     let adminUser    = null;
     let adminProfile = null;
@@ -635,6 +667,44 @@
     let typesPrefetch = getClassTypes({ strict: true });
     classesPrefetch.catch(() => {});
     typesPrefetch.catch(() => {});
+
+    // ── Várólista-számok (AD12) ────────────────────────────
+    // Egyetlen lekérdezés a mai és jövőbeli várólista-bejegyzésekre, egyszer,
+    // a jogosultság ellenőrzése után (az órák betöltésével párhuzamosan). Az
+    // Órák listája és a „Ma" blokk ebből mutatja a „Várólistán: N" jelvényt.
+    // Kiegészítő adat: hibánál nem jelenik meg semmi, toast sincs.
+    // A résztvevők ablaka úgyis lekéri az óra várólistáját: annak az egy
+    // órának a száma ilyenkor helyben frissül, külön lekérdezés nélkül.
+    const waitlistCounts = new Map(); // classId → a várólistán lévők száma
+    let waitlistRequested = false;
+    function loadWaitlistCounts() {
+      if (waitlistRequested) return;
+      waitlistRequested = true;
+      getUpcomingWaitlistCounts().then((counts) => {
+        for (const [id, n] of counts) if (!waitlistCounts.has(id)) waitlistCounts.set(id, n);
+        updateWaitlistBadges();
+      }, (err) => {
+        waitlistRequested = false; // a hálózat visszatérésekor újra
+        console.warn('Várólista-számok:', err?.message || err);
+      });
+    }
+    function setWaitlistCount(classId, n) {
+      if (!classId) return;
+      waitlistCounts.set(classId, Math.max(0, Number(n) || 0));
+      updateWaitlistBadges();
+    }
+    // A kirajzolt jelvények helyben frissülnek (a lista nem rajzolódik újra, a fókusz marad).
+    function updateWaitlistBadges() {
+      const byId = new Map(classStore.list().map(c => [c.id, c]));
+      document.querySelectorAll('[data-waitlist]').forEach(el => {
+        const id = el.dataset.waitlist;
+        const cls = byId.get(id);
+        const n = cls?.archived ? 0 : (waitlistCounts.get(id) || 0);
+        const text = n ? `Várólistán: ${n}` : '';
+        if (el.textContent !== text) el.textContent = text;
+        el.hidden = !n;
+      });
+    }
 
     const cloneBtn = document.getElementById('open-clone-modal');
     const photoInput = document.getElementById('photo-upload');
@@ -687,6 +757,8 @@
     requireAdmin(async (user, profile) => {
       adminUser    = user;
       adminProfile = profile;
+      // A várólista-számok a jogosultság után, az órákkal párhuzamosan (egyszer).
+      loadWaitlistCounts();
       // A hét másolása és a fotó feltöltése az admin fiókjával ír: csak az ellenőrzés után él.
       cloneBtn.disabled = false;
       photoInput.disabled = false;
@@ -1387,7 +1459,7 @@
     const todayBox = document.getElementById('admin-today');
     function renderToday() {
       const status = classStore.hasWindow() ? 'loaded' : classesState === 'failed' ? 'failed' : 'loading';
-      const html = renderAdminToday({ classes: classStore.hasWindow() ? classStore.list() : [], now: new Date(), status });
+      const html = renderAdminToday({ classes: classStore.hasWindow() ? classStore.list() : [], now: new Date(), status, waitlist: waitlistCounts });
       const focusedId = todayBox.contains(document.activeElement) ? document.activeElement.dataset.id : null;
       todayBox.hidden = !html;
       if (!html) return;
@@ -1458,9 +1530,10 @@
       return `
         <div class="schedule-row d-flex flex-column flex-sm-row align-items-sm-center gap-2 gap-sm-3 px-3${cls.archived ? ' admin-row-archived' : ''}${cls.archived && cls.cancelledAt ? ' is-cancelled' : ''}">
           <div class="flex-grow-1 min-w-0">
-            <div class="d-flex align-items-center gap-2 mb-1">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               <span class="badge admin-row-dim" style="background:${typeObj?.bgColor || '#e5e7eb'};color:${typeObj?.textColor || '#374151'}">${escapeHtml(typeObj?.label || cls.type)}</span>
-              ${stateBadge}
+              ${stateBadge}${isFullClass(cls) ? '<span class="badge badge-sage badge-full">Betelt</span>' : ''}
+              ${waitlistBadgeHtml(cls, waitlistCounts)}
               <span class="small text-muted admin-row-dim">${escapeHtml(cls.location || '')}</span>
             </div>
             <h3 class="fw-semibold text-dark text-truncate h6 mb-0">${escapeHtml(cls.title)}</h3>
@@ -1906,6 +1979,72 @@
       if (e.target.closest('#mark-all-attended')) markAllAttended();
     });
 
+    // ── Másolat jövő hétre (AD12) ─────────────────────────
+    // Ugyanaz az óra 7 nappal később, ugyanazokkal a mezőkkel, mint a hét
+    // másolásánál (a létszám a forrásóráé), foglalás nélkül. Előtte
+    // megerősítés; ha a célnapon ugyanebben az időpontban már van ilyen típusú
+    // óra (blocksCloneSlot, mint a hét másolásánál), a kérdés ezt is kiírja. A
+    // célnapot frissen a kiszolgálótól kérjük, mert a megnyitás óta más eszközön
+    // is létrejöhetett az óra; ha ez nem sikerül, nem jön létre semmi. Egy óráról
+    // egyszerre egy másolás fut: a dupla koppintás nem hoz létre két órát.
+    // A mentés a createRecurringClasses(data, 1)-gyel megy (a szorítás csak az
+    // űrlapon van, a függvény 1 hetet is elfogad): előbb a kiszolgáló
+    // elérhetőségét nézi, így térerő nélkül nem marad függő írás. Egy régi,
+    // gyorsítótárból jövő classes.js ugyanezt egy addDoc-kal teszi.
+    const copyNextBusy = new Set(); // azok az órák, amelyekről most fut a másolás
+    async function copyClassToNextWeek(cls, btn) {
+      if (!adminUser || !cls || cls.archived || copyNextBusy.has(cls.id)) return;
+      if (!cls.title || !cls.type || !cls.startTime) {
+        showToast('Ennek az órának hiányzik a neve, a típusa vagy a kezdése. Előbb pótold a szerkesztésben.', 'error', 6000);
+        return;
+      }
+      copyNextBusy.add(cls.id);
+      const date = plusDays(cls.date, 7);
+      // Gyenge térerőnél a nap lekérése sokáig tarthat: ezt kiírjuk.
+      let stall = startStallNotice('A jövő heti nap ellenőrzése folyamatban, várj egy kicsit.', 'info', 1500);
+      try {
+        const key = cloneKey(date, cls.startTime, cls.type);
+        const today = localYMD(new Date());
+        const list = await classStore.dayFromServer(date);
+        stopStallNotice(stall);
+        stall = null;
+        if (!participantsShowing(cls)) return; // közben bezárták az ablakot
+        const taken = list.some(c => cloneKey(c.date, c.startTime, c.type) === key && blocksCloneSlot(c, today));
+        const what = `${weekdayLong(date)}, ${monthDayLong(date)}, ${cls.startTime || ''}, ${cls.title || ''}`.replace(/,\s*,/g, ',').trim();
+        const ok = await showConfirm(`Létrehozod ugyanezt az órát jövő hétre? ${what}${taken ? '. Ezen a napon ebben az időpontban már van ilyen óra.' : ''}`,
+          taken ? { confirmLabel: 'Mégis létrehozom' } : undefined);
+        if (!ok) return;
+        // Csak itt tiltjuk le: a kérdés bezárásakor a fókusz a gombra tér vissza.
+        if (btn) btn.disabled = true;
+        const data = {
+          title:          cls.title,
+          type:           cls.type,
+          date,
+          startTime:      cls.startTime,
+          duration:       cls.duration,
+          maxCapacity:    cls.maxCapacity,
+          description:    cls.description || '',
+          location:       cls.location || '',
+          instructorId:   cls.instructorId || adminUser.uid,
+          instructorName: cls.instructorName || adminProfile.name || adminUser.displayName || 'Edző',
+        };
+        stall = startStallNotice();
+        const refs = await createRecurringClasses(data, 1);
+        const ids = Array.isArray(refs) ? refs : [];
+        showToast(`Óra létrehozva jövő hétre: ${monthDayLong(date)}, ${weekdayLong(date)} ${cls.startTime || ''}.`.replace(' .', '.'), 'success', 6000);
+        reloadAfterCreate(ids, [date]);
+      } catch (err) {
+        showToast('Hiba: ' + err.message, 'error');
+      } finally {
+        if (stall) stopStallNotice(stall);
+        copyNextBusy.delete(cls.id);
+        // A gomb az ablak esetleges újrarajzolása után is a friss állapotot mutassa.
+        const live = document.getElementById('modal-copy-next-week');
+        if (live && participantsShowing(cls)) live.disabled = false;
+        if (btn) btn.disabled = false;
+      }
+    }
+
     async function showParticipants(cls) {
       // Újranyitáskor a „Bérlet −1" újra látszik (a levonás csak memóriában van).
       const wasHidden = participantsModal.classList.contains('hidden');
@@ -1934,6 +2073,10 @@
             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z"/></svg>
             Szerkesztés
           </button>
+          <button type="button" class="btn btn-sm btn-tap btn-sage-outline d-inline-flex align-items-center gap-1" id="modal-copy-next-week"${copyNextBusy.has(cls.id) ? ' disabled' : ''}>
+            <svg aria-hidden="true" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25"/></svg>
+            Másolat jövő hétre
+          </button>
           <button type="button" class="btn btn-sm btn-tap btn-outline-danger d-inline-flex align-items-center gap-1" id="modal-delete-class">
             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>
             ${cancelLabel}
@@ -1943,6 +2086,8 @@
           participantsModal.classList.add('hidden');
           openModal(cls);
         });
+
+        document.getElementById('modal-copy-next-week').addEventListener('click', (e) => copyClassToNextWeek(cls, e.currentTarget));
 
         document.getElementById('modal-delete-class').addEventListener('click', async (e) => {
           const btn = e.currentTarget;
@@ -1974,6 +2119,8 @@
           try { participantPasses[b.userId] = await getActivePass(b.userId); }
           catch { participantPasses[b.userId] = null; }
         }));
+        // Az óra várólistájának száma a jelvényekhez (külön lekérdezés nélkül).
+        setWaitlistCount(cls.id, waitlist.length);
         if (my !== pGen) return; // közben egy másik óra ablaka nyílt meg
         pPasses = participantPasses;
         pBookings = new Map(bookings.map(b => [b.id, b]));
@@ -2081,8 +2228,22 @@
                 const searchVal = document.getElementById('admin-book-search').value.trim();
                 if (!searchVal) { showToast('Adj meg egy nevet vagy email címet!', 'error'); return; }
                 if (!allUsersCache) allUsersCache = await getAllUsers();
-                const targetUser = allUsersCache.find(u => u.email === searchVal || u.name === searchVal);
-                if (!targetUser) { showToast('Felhasználó nem található!', 'error'); return; }
+                // A keresés az összes vendég között megy, a már jelentkezettek között is:
+                // nélkülük egy hasonló nevű másik vendég foglalódna be helyettük.
+                const found = findGuest(allUsersCache.filter(u => u.role !== 'admin'), searchVal);
+                if (found.many) { showToast('Több vendég is illik a keresésre, válaszd ki a listából.', 'error', 6000); return; }
+                if (found.none) { showToast('Nincs ilyen vendég. Ellenőrizd a nevet vagy az e-mail-címet.', 'error', 6000); return; }
+                const targetUser = found.user;
+                if (bookings.some(b => b.userId === targetUser.uid)) {
+                  showToast(`${targetUser.name || targetUser.email} már jelentkezett erre az órára.`, 'error', 6000);
+                  return;
+                }
+                // Név- vagy e-mail-részlet: a megtalált vendéget előbb megmutatjuk.
+                if (found.partial) {
+                  const who = [targetUser.name, targetUser.email].filter(Boolean).join(', ');
+                  const ok = await showConfirm(`Őt keresed? ${who}`, { confirmLabel: 'Foglalás' });
+                  if (!ok || !participantsShowing(cls)) return;
+                }
                 bookBtn.disabled = true; bookBtn.textContent = 'Foglalás...';
                 try {
                   await adminBookClass(targetUser, cls);
@@ -2175,11 +2336,11 @@
     // és a mentés végén levesszük (ne maradjon kint a „mentve" üzenet mellett).
     // Egy régi ui.js showToast-ja nem adja vissza az elemet: ezért a ?.
     const SAVE_STALL_MS = 10000;
-    function startStallNotice() {
+    function startStallNotice(message = 'A mentés a kapcsolat visszatérésére vár, ne zárd be az oldalt.', kind = 'warning', delay = SAVE_STALL_MS) {
       const stall = { toast: null };
       stall.timer = setTimeout(() => {
-        stall.toast = showToast('A mentés a kapcsolat visszatérésére vár, ne zárd be az oldalt.', 'warning', 30000);
-      }, SAVE_STALL_MS);
+        stall.toast = showToast(message, kind, 30000);
+      }, delay);
       return stall;
     }
     function stopStallNotice(stall) {
@@ -2881,6 +3042,7 @@
         if (classStore.hasWindow()) renderCalendar();
       }
       if (!adminUser) return;
+      loadWaitlistCounts(); // csak ha az első lekérés nem sikerült
       // Az óratípusok sikeres újratöltése az órák listáját is újratölti.
       if (typesState === 'failed') {
         reloadClassTypes().then(() => { if (classesState === 'failed') loadAdminClasses(); });
@@ -3193,7 +3355,8 @@
     // jogosultság ellenőrzése előtt nem kérjük le (a requireAdmin pótolja).
     function loadAdminTabData(target) {
       if (!adminUser) return;
-      if (target === 'stats-tab') loadStats('week');
+      // A fül megnyitásakor a heti nézet töltődik: a gombok is ezt mutassák.
+      if (target === 'stats-tab') { setStatsRangeButtons('week'); loadStats('week'); }
       if (target === 'passes-tab') loadPassesTab();
     }
 
@@ -3226,6 +3389,7 @@
         renderPassesTable();
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="4" class="text-center text-danger py-4">Hiba: ${escapeHtml(err.message)}</td></tr>`;
+        lowPassesBox.hidden = true;
       }
     }
 
@@ -3235,13 +3399,64 @@
       return `<span class="badge ${cls}">${pass.remainingSessions} / ${pass.totalSessions}</span>`;
     }
 
+    // ── Fogyó bérletek (AD12) ──────────────────────────────
+    // A már betöltött listából (passUsers, passMap), új lekérdezés nélkül:
+    // akinek az aktív bérletéből 1 vagy 0 alkalom maradt. Előbb az elfogyottak,
+    // azon belül név szerint. 5 fölött a többi egy gombbal jön elő. A blokk a
+    // táblázattal együtt frissül, így minden bérletművelet után is.
+    const LOW_PASSES_MAX = 5;
+    let lowPassesAll = false; // a „Mind a N mutatása" után minden sor látszik
+    const lowPassesBox = document.getElementById('low-passes');
+    const lowPassesList = document.getElementById('low-passes-list');
+    const lowPassesMore = document.getElementById('low-passes-more');
+    function renderLowPasses() {
+      const low = passUsers
+        .map(u => ({ u, pass: passMap[u.uid] || null }))
+        .filter(x => x.pass && Number(x.pass.remainingSessions) <= 1)
+        .sort((a, b) => Number(a.pass.remainingSessions) - Number(b.pass.remainingSessions));
+      lowPassesBox.hidden = !low.length;
+      if (!low.length) { lowPassesList.innerHTML = ''; lowPassesMore.hidden = true; return; }
+      const shown = lowPassesAll || low.length <= LOW_PASSES_MAX ? low : low.slice(0, LOW_PASSES_MAX);
+      lowPassesList.innerHTML = shown.map(({ u, pass }) => {
+        const left = Number(pass.remainingSessions);
+        return `
+          <li class="low-pass-row">
+            <div class="low-pass-who">
+              <span class="low-pass-name">${escapeHtml(u.name || u.email || '-')}</span>
+              <span class="badge ${left <= 0 ? 'bg-danger' : 'bg-warning text-dark'}">${left <= 0 ? 'Elfogyott' : '1 alkalom maradt'}</span>
+            </div>
+            <button type="button" class="pass-add-btn btn btn-sm btn-sage btn-tap px-2 flex-shrink-0" data-uid="${escapeHtml(u.uid)}" data-name="${escapeHtml(u.name || '')}">+ Új bérlet</button>
+          </li>`;
+      }).join('');
+      lowPassesMore.hidden = shown.length === low.length;
+      lowPassesMore.textContent = `Mind a ${low.length} mutatása`;
+    }
+    lowPassesList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.pass-add-btn');
+      if (!btn) return;
+      const { uid, name } = btn.dataset;
+      // Az új bérlet a régit lezárja, a megmaradt alkalom nem megy át rá.
+      const left = Number(passMap[uid]?.remainingSessions) || 0;
+      if (left > 0) {
+        const ok = await showConfirm(`${name || 'A vendég'} jelenlegi bérletén még ${left} alkalom van. Ha most új bérletet adsz hozzá, ez elvész. Folytatod?`, { confirmLabel: 'Új bérlet' });
+        if (!ok) return;
+      }
+      openPassModal(uid, name);
+    });
+    lowPassesMore.addEventListener('click', () => {
+      lowPassesAll = true;
+      renderLowPasses();
+      lowPassesList.querySelectorAll('.pass-add-btn')[LOW_PASSES_MAX]?.focus();
+    });
+
     function renderPassesTable() {
+      renderLowPasses();
       const tbody = document.getElementById('passes-tbody');
-      const term = document.getElementById('pass-search').value.trim().toLowerCase();
+      const term = normSearch(document.getElementById('pass-search').value);
       const filtered = passUsers.filter(u =>
         !term
-        || (u.name || '').toLowerCase().includes(term)
-        || (u.email || '').toLowerCase().includes(term)
+        || normSearch(u.name).includes(term)
+        || normSearch(u.email).includes(term)
       );
       if (filtered.length === 0) {
         tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">Nincs találat.</td></tr>';
@@ -3505,14 +3720,18 @@
     let allBookingsCache = null;
     let statsGen = 0;
 
+    // A választott időszak gombja kitöltött és aria-pressed="true".
+    function setStatsRangeButtons(range) {
+      document.querySelectorAll('.stats-range-btn').forEach(b => {
+        const on = b.dataset.range === range;
+        b.classList.toggle('btn-sage', on);
+        b.classList.toggle('btn-sage-outline', !on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
     document.querySelectorAll('.stats-range-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.stats-range-btn').forEach(b => {
-          b.classList.remove('btn-sage');
-          b.classList.add('btn-sage-outline');
-        });
-        btn.classList.add('btn-sage');
-        btn.classList.remove('btn-sage-outline');
+        setStatsRangeButtons(btn.dataset.range);
         loadStats(btn.dataset.range);
       });
     });
