@@ -259,6 +259,46 @@
           </div>
         </div>
 
+        <!-- Névtelen ötletdoboz (js/ideas.js): csak a szöveg és a beküldés ideje mentődik -->
+        <section id="otletdoboz" class="card shadow-sm border mt-4" aria-labelledby="otletdoboz-title">
+          <div class="card-body p-4">
+            <h2 id="otletdoboz-title" class="h5 fw-semibold mb-2" style="color: var(--sage-700);">Ötletdoboz</h2>
+            <p class="text-muted mb-3">Van egy ötleted vagy kérésed a stúdióval kapcsolatban? Írd meg nyugodtan.</p>
+            <form id="idea-form" novalidate>
+              <p id="idea-note" class="text-muted small mb-3">Nevet és e-mail-címet nem kérünk, és nem is mentünk. Ha viszont konkrét órát vagy napot említesz, abból kiderülhet, ki írta. Válaszolni nem tudunk rá, ezért ha választ szeretnél, írj e-mailt vagy hívj.</p>
+              <div class="d-flex justify-content-between align-items-baseline gap-2">
+                <label for="idea-text" class="form-label fw-medium mb-1" style="color: var(--sage-700);">Az ötleted</label>
+                <span id="idea-count" class="idea-count small text-muted">0/1000</span>
+              </div>
+              <textarea id="idea-text" class="form-control idea-text" rows="4" maxlength="1000" aria-describedby="idea-note idea-count"></textarea>
+              <!-- Mézesmadzag a robotoknak: ember nem látja, képernyőolvasó és billentyűzet sem éri el.
+                   Sorközi stílus, hogy egy régi, gyorsítótárból jövő style.css mellett se látsszon. -->
+              <div aria-hidden="true" inert style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">
+                <label for="idea-topic">Ezt a mezőt hagyd üresen</label>
+                <input type="text" id="idea-topic" name="topic" tabindex="-1" autocomplete="off">
+              </div>
+              <p id="idea-status" class="idea-status small mt-2 mb-2" role="status"></p>
+              <button type="submit" id="idea-send" class="btn btn-sage btn-tap px-4">Elküldöm</button>
+            </form>
+            <script>
+              // Amíg a js/ideas.js nem töltődött be (lassú vagy szakadozó kapcsolat), a gomb a
+              // böngésző saját űrlapküldését indítaná: az oldal újratöltődne, és a beírt szöveg
+              // elveszne. Ezért itt, közvetlenül az űrlap után megfogjuk. A js/ideas.js a
+              // data-ready jelzéssel veszi át a küldést; a hibaszöveg ugyanaz, mint ott.
+              (function () {
+                var form = document.getElementById('idea-form');
+                form.addEventListener('submit', function (e) {
+                  if (form.dataset.ready) return;
+                  e.preventDefault();
+                  var status = document.getElementById('idea-status');
+                  status.textContent = 'Most nem sikerült elküldeni. A szöveged itt maradt, próbáld újra egy kicsit később.';
+                  status.classList.add('is-error');
+                });
+              })();
+            </script>
+          </div>
+        </section>
+
       </div>
     </div>
   </main>
@@ -270,6 +310,7 @@
         <li><a href="tel:+36206658466" class="text-sage">+36 20 665 8466</a></li>
         <li><a href="privacy.html" class="text-sage">Adatvédelem</a></li>
         <li><a href="terms.html" class="text-sage">Házirend</a></li>
+        <li><a href="faq.html#otletdoboz" class="text-sage">Ötletdoboz</a></li>
         <li><a href="https://www.google.com/maps?cid=14158521812655912157" class="text-sage" target="_blank" rel="noopener noreferrer">Értékelj minket a Google-ön<span class="visually-hidden"> (új lapon nyílik meg)</span></a></li>
       </ul>
       <div>&copy; 2026 &middot; Minden jog fenntartva</div>
@@ -292,12 +333,32 @@
       openFromHash();
       window.addEventListener('hashchange', openFromHash);
     })();
+    // Közvetlenül az ötletdobozra érkezve (faq.html#otletdoboz): a betűtípusok
+    // betöltésekor a fölötte lévő rész alacsonyabb lesz, és a folyamatban lévő
+    // görgetés túlfutna a szakasz elején. Ezért a betűk és az oldal betöltése
+    // után újra a szakaszhoz igazítunk, de csak ha a vendég közben nem nyúlt a
+    // laphoz, és a cím még mindig ide mutat.
+    (function () {
+      if (location.hash !== '#otletdoboz') return;
+      var touched = false;
+      ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (type) {
+        window.addEventListener(type, function () { touched = true; }, { once: true, passive: true });
+      });
+      function align() {
+        var el = document.getElementById('otletdoboz');
+        if (el && !touched && location.hash === '#otletdoboz') el.scrollIntoView();
+      }
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(align, function () {});
+      window.addEventListener('load', align);
+    })();
   </script>
   <script type="module" src="js/site.js"></script>
   <script type="module">
     import { initNavbar } from './js/ui.js';
     initNavbar();
   </script>
+  <!-- Külön modul: ha a menü moduljai nem töltődnek be, az ötletdoboz akkor is működik, és fordítva. -->
+  <script type="module" src="js/ideas.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});

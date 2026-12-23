@@ -250,11 +250,45 @@
     <!-- ═══ SETTINGS TAB ═══ -->
     <div id="settings-tab" class="hidden" role="tabpanel" aria-labelledby="tab-btn-settings">
 
-    <!-- Közlemény a főoldalon: egy következő lépés tölti meg. -->
-    <section id="announcement-admin" hidden></section>
+    <!-- Közlemény a főoldalon (F1): settings/announcement, a főoldal a js/announcement.js-szel teszi ki.
+         A mezők a kiszolgálóról betöltött állapotig tiltva vannak. -->
+    <section id="announcement-admin" class="card border shadow-sm mb-4" aria-labelledby="announcement-title">
+      <div class="card-body p-4">
+        <h2 id="announcement-title" class="h6 fw-semibold mb-2" style="color:var(--sage-700)">Közlemény a főoldalon</h2>
+        <p class="small text-muted mb-3">Rövid, ideiglenes hír, például ha egy nap elmaradnak az órák. A főoldalon az órarend fölött látszik.</p>
+        <p id="announcement-status" class="announcement-status small fw-medium mb-3" role="status">Betöltés...</p>
+        <div id="announcement-load"></div>
+        <form id="announcement-form" novalidate>
+          <div class="d-flex justify-content-between align-items-baseline gap-2">
+            <label for="announcement-text" class="form-label small mb-1">Szöveg (legfeljebb 140 karakter)</label>
+            <span id="announcement-count" class="announcement-count small text-muted">0/140</span>
+          </div>
+          <textarea id="announcement-text" class="form-control mb-3" rows="3" maxlength="140" disabled></textarea>
+          <label for="announcement-until" class="form-label small mb-1">Eddig látszik (nem kötelező)</label>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <input type="date" id="announcement-until" class="form-control announcement-until" disabled>
+            <button type="button" id="announcement-until-clear" class="btn btn-sm btn-sage-outline btn-tap" disabled>Dátum törlése</button>
+          </div>
+          <p id="announcement-error" class="small text-danger mb-2" role="alert"></p>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="submit" id="announcement-publish" class="btn btn-sm btn-sage btn-tap px-3" disabled>Közzéteszem</button>
+            <button type="button" id="announcement-remove" class="btn btn-sm btn-sage-outline btn-tap px-3" disabled>Leveszem</button>
+          </div>
+        </form>
+      </div>
+    </section>
 
-    <!-- Ötletdoboz: egy következő lépés tölti meg. -->
-    <section id="ideas-admin" hidden></section>
+    <!-- Névtelen ötletdoboz (js/admin-ideas.js): a lista a fül megnyitásakor töltődik. -->
+    <section id="ideas-admin" class="card border shadow-sm mb-4" aria-labelledby="ideas-title">
+      <div class="card-body p-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <h2 id="ideas-title" class="h6 fw-semibold mb-0" style="color:var(--sage-700)" tabindex="-1">Ötletdoboz</h2>
+          <span id="ideas-new-count" class="badge badge-sage" hidden></span>
+        </div>
+        <p class="small text-muted mb-3">A vendégek névtelenül írnak a GYIK oldal aljáról. Válaszolni nem tudsz nekik, mert nem tudjuk, ki írta.</p>
+        <div id="ideas-list-box"><p class="small text-muted mb-0">Betöltés...</p></div>
+      </div>
+    </section>
 
     <!-- Instructor profile photo -->
     <div class="card border shadow-sm mb-4">
@@ -615,6 +649,12 @@
     import { renderAdminToday, waitlistBadgeHtml, isFullClass } from './js/admin-today.js';
     import { getUpcomingWaitlistCounts } from './js/admin-waitlist.js';
     import { createClass, updateClass, deleteClass, cancelClass, getUpcomingClasses, getClassTypes, saveClassTypes, cloneWeekClasses, createRecurringClasses, saveInstructorPhoto, getInstructorPhoto, getPricing, savePricing, restoreClass, getInstagramTiles, saveInstagramTiles } from './js/classes.js';
+    // Névtér-import a classes.js új exportjaihoz (getAnnouncement, saveAnnouncement): egy
+    // régi, gyorsítótárból jövő classes.js-ben még nincsenek meg, és a nevesített import
+    // ilyenkor az egész oldalt megállítaná. Használat előtt a létezésüket ellenőrizzük.
+    import * as classesApi from './js/classes.js';
+    import { NOTICE_MAX, budapestToday, addDaysYMD, cleanNoticeText, normalizeNotice, isNoticeExpired, formatNoticeDay } from './js/announcement.js';
+    import { initAdminIdeas } from './js/admin-ideas.js';
     import { getBookingsForClass, setAttendance, getAllBookings, cancelBooking, adminBookClass } from './js/bookings.js';
     import { getWaitlistForClass } from './js/waitlist.js';
     import { exportBookingsCSV, exportUsersCSV } from './js/export.js';
@@ -713,8 +753,9 @@
     photoLabel.addEventListener('click', () => { if (!photoInput.disabled) photoInput.click(); });
 
     // ── Beállítások fül: lusta betöltés ──────────────────────
-    // A profilkép, az árlista és az Instagram-csempék csak a fül első
-    // megnyitásakor töltődnek le. Az óratípusok kivételek: azok induláskor kellenek.
+    // A közlemény, az ötletek listája, a profilkép, az árlista és az
+    // Instagram-csempék csak a fül első megnyitásakor töltődnek le. Az
+    // óratípusok kivételek: azok induláskor kellenek.
     let settingsOpened = false;
     let photoRequested = false; // a lekérés fut vagy sikerült (hibánál újra false)
     let photoLoaded = false;
@@ -731,6 +772,8 @@
     function openSettingsData() {
       if (settingsOpened) return;
       settingsOpened = true;
+      loadAnnouncement();
+      loadIdeas(); // admin jogosultsággal olvas: az ellenőrzés előtt nem indul (a requireAdmin pótolja)
       loadPricing();
       loadInstagramAdmin();
       loadInstructorPhoto();
@@ -759,6 +802,8 @@
       adminProfile = profile;
       // A várólista-számok a jogosultság után, az órákkal párhuzamosan (egyszer).
       loadWaitlistCounts();
+      // Új ötletek száma a Beállítások fül jelvényén (egy számlálás); ha a fül már nyitva van, a lista.
+      loadIdeas();
       // A hét másolása és a fotó feltöltése az admin fiókjával ír: csak az ellenőrzés után él.
       cloneBtn.disabled = false;
       photoInput.disabled = false;
@@ -2334,12 +2379,14 @@
     // Firestore az írást sorba állítja, és csak a kapcsolat visszatértekor küldi
     // el: addig a mentés függőben van, a gombok tiltva. 10 mp után ezt kiírjuk,
     // és a mentés végén levesszük (ne maradjon kint a „mentve" üzenet mellett).
-    // Egy régi ui.js showToast-ja nem adja vissza az elemet: ezért a ?.
+    // Addig kint marad, bármeddig tart a kiesés: magától csak egy nap után tűnne el.
+    // Egy régi ui.js showToast-ja nem adja vissza az elemet: akkor a legutóbbi az.
     const SAVE_STALL_MS = 10000;
+    const STALL_TOAST_MS = 24 * 60 * 60 * 1000;
     function startStallNotice(message = 'A mentés a kapcsolat visszatérésére vár, ne zárd be az oldalt.', kind = 'warning', delay = SAVE_STALL_MS) {
       const stall = { toast: null };
       stall.timer = setTimeout(() => {
-        stall.toast = showToast(message, kind, 30000);
+        stall.toast = showToast(message, kind, STALL_TOAST_MS) || document.getElementById('toast-container')?.lastElementChild;
       }, delay);
       return stall;
     }
@@ -3024,6 +3071,152 @@
     }
     document.getElementById('toggle-instagram').disabled = true; // a betöltésig
 
+    // ── Közlemény a főoldalon (F1) ─────────────────────────
+    // settings/announcement = { text, until, updatedAt }. Az állapot csak a
+    // Beállítások megnyitásakor, szigorúan a kiszolgálóról töltődik. Amíg nincs
+    // meg (tölt, vagy nem sikerült), a mezők tiltva vannak: így a mentés nem
+    // írhat felül vakon egy kint lévő közleményt. A mentés előtt a classes.js
+    // a kiszolgáló elérhetőségét ellenőrzi (offline a mentés el sem indul).
+    const annSection    = document.getElementById('announcement-admin');
+    const annForm       = document.getElementById('announcement-form');
+    const annText       = document.getElementById('announcement-text');
+    const annCount      = document.getElementById('announcement-count');
+    const annUntil      = document.getElementById('announcement-until');
+    const annUntilClear = document.getElementById('announcement-until-clear');
+    const annStatus     = document.getElementById('announcement-status');
+    const annError      = document.getElementById('announcement-error');
+    const annLoadBox    = document.getElementById('announcement-load');
+    const annPublishBtn = document.getElementById('announcement-publish');
+    const annRemoveBtn  = document.getElementById('announcement-remove');
+    // Egy régi (gyorsítótárból jövő) classes.js még nem tudja olvasni és menteni:
+    // a kártya ilyenkor rejtve marad a következő betöltésig.
+    const announcementApi = typeof classesApi.getAnnouncement === 'function' && typeof classesApi.saveAnnouncement === 'function';
+    if (!announcementApi) annSection.hidden = true;
+    let announcementState = 'idle'; // 'idle' | 'loading' | 'loaded' | 'failed'
+    let announcementBusy = false;   // mentés folyamatban: a mezők és a gombok tiltva
+    let announcement = { text: '', until: '' }; // a kiszolgálón lévő állapot
+
+    const updateAnnouncementCount = () => { annCount.textContent = `${annText.value.length}/${NOTICE_MAX}`; };
+
+    function syncAnnouncementControls() {
+      const ready = announcementState === 'loaded' && !announcementBusy;
+      for (const el of [annText, annUntil, annUntilClear, annPublishBtn]) el.disabled = !ready;
+      // Levenni csak azt lehet, ami a kiszolgálón megvan (a lejárt közleményt is).
+      annRemoveBtn.disabled = !ready || !announcement.text;
+    }
+
+    // Az állapotsor és az űrlap a kiszolgálón lévő állapotból. Új közleménynél
+    // (nincs szöveg) a záró nap javasolt értéke ma + 7 nap; törölhető.
+    function renderAnnouncement() {
+      const today = budapestToday();
+      annUntil.min = today;
+      annError.textContent = '';
+      if (!announcement.text) {
+        annStatus.textContent = 'Most nincs közlemény a főoldalon.';
+        annText.value = '';
+        annUntil.value = addDaysYMD(today, 7);
+      } else {
+        annStatus.textContent = isNoticeExpired(announcement, today)
+          ? `A közlemény lejárt (${formatNoticeDay(announcement.until)}), a főoldalon már nem látszik.`
+          : 'Most kint van.';
+        annText.value = announcement.text;
+        annUntil.value = announcement.until;
+      }
+      updateAnnouncementCount();
+      syncAnnouncementControls();
+    }
+
+    async function loadAnnouncement() {
+      if (!announcementApi || announcementState === 'loading' || announcementState === 'loaded') return;
+      announcementState = 'loading';
+      annStatus.textContent = 'Betöltés...';
+      annLoadBox.innerHTML = '';
+      annForm.hidden = false;
+      syncAnnouncementControls();
+      let loaded;
+      try {
+        loaded = normalizeNotice(await classesApi.getAnnouncement({ strict: true }));
+        if (!loaded) throw new Error('Hibás közlemény-adat.');
+      } catch (err) {
+        console.warn('Közlemény betöltése:', err);
+        announcementState = 'failed';
+        annStatus.textContent = '';
+        annForm.hidden = true;
+        annLoadBox.innerHTML = loadFailedHtml('A közleményt nem sikerült betölteni, ezért a szerkesztést letiltottam: így a mentés nem írhatja felül a kint lévő közleményt. Ellenőrizd az internetkapcsolatot, és töltsd újra.', 'reload-announcement');
+        document.getElementById('reload-announcement').addEventListener('click', loadAnnouncement);
+        syncAnnouncementControls();
+        return;
+      }
+      announcementState = 'loaded';
+      announcement = loaded;
+      renderAnnouncement();
+    }
+
+    // Mentés: a gombok a végéig tiltva. Ha a kapcsolat gyenge, 10 mp után a
+    // szokásos várakozásjelző (startStallNotice) látszik. true: sikerült.
+    // trigger: a megnyomott gomb; a tiltás miatt elveszett fókusz a végén visszakerül rá
+    // (ha tiltva marad, mert már nincs mit levenni, akkor a Közzéteszem gombra).
+    async function commitAnnouncement(next, okText, trigger) {
+      if (announcementBusy || announcementState !== 'loaded') return false;
+      announcementBusy = true;
+      syncAnnouncementControls();
+      annError.textContent = '';
+      const stall = startStallNotice();
+      try {
+        await classesApi.saveAnnouncement(next);
+        announcement = next;
+        showToast(okText, 'success');
+        return true;
+      } catch (err) {
+        console.warn('Közlemény mentése:', err);
+        showToast('A közleményt nem sikerült menteni. Próbáld újra!', 'error', 7000);
+        return false;
+      } finally {
+        stopStallNotice(stall);
+        announcementBusy = false;
+        syncAnnouncementControls();
+        const back = trigger.disabled ? annPublishBtn : trigger;
+        if (document.activeElement === document.body) back.focus({ preventScroll: true });
+      }
+    }
+
+    annText.addEventListener('input', updateAnnouncementCount);
+    // A fókusz a gombon marad: a dátummezőre téve telefonon megnyílna a naptár.
+    annUntilClear.addEventListener('click', () => { annUntil.value = ''; });
+
+    annForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (announcementBusy || announcementState !== 'loaded') return;
+      const text = cleanNoticeText(annText.value).slice(0, NOTICE_MAX);
+      const until = annUntil.value || '';
+      if (!text) { annError.textContent = 'Írd be a közlemény szövegét.'; annText.focus(); return; }
+      // A félig kitöltött dátumot a böngésző üres értékként adja vissza (badInput):
+      // enélkül a közlemény szó nélkül lejárat nélkül kerülne ki.
+      if (annUntil.validity?.badInput || (until && !formatNoticeDay(until))) { annError.textContent = 'Ez a dátum hiányos vagy hibás. Válassz napot a naptárból, vagy töröld a dátumot.'; annUntil.focus(); return; }
+      if (until && until < budapestToday()) { annError.textContent = 'Ez a nap már elmúlt. Válassz mai vagy későbbi napot, vagy töröld a dátumot.'; annUntil.focus(); return; }
+      if (await commitAnnouncement({ text, until }, 'Kitettem a közleményt a főoldalra.', annPublishBtn)) renderAnnouncement();
+    });
+
+    annRemoveBtn.addEventListener('click', async () => {
+      if (announcementBusy || announcementState !== 'loaded' || !announcement.text) return;
+      // Levételkor a szöveg üres lesz (a főoldal ebből tudja, hogy nincs közlemény).
+      if (await commitAnnouncement({ text: '', until: '' }, 'Levettem a közleményt.', annRemoveBtn)) renderAnnouncement();
+    });
+
+    // ── Névtelen ötletdoboz (js/admin-ideas.js) ────────────
+    // Az oldal megnyitásakor egy számlálás a Beállítások fül jelvényéhez; a
+    // lista csak a fül megnyitásakor töltődik, és az nullázza a számlálót.
+    const ideasAdmin = initAdminIdeas({
+      section: document.getElementById('ideas-admin'),
+      badge: document.getElementById('settings-tab-badge'),
+      showToast, showConfirm, startStallNotice, stopStallNotice
+    });
+    function loadIdeas() {
+      if (!adminUser) return; // a jogosultság ellenőrzése előtt nem kérjük le
+      if (settingsOpened) ideasAdmin.openList();
+      else ideasAdmin.refreshCount();
+    }
+
     // ── Visszatérő hálózat ─────────────────────────────────
     // Csak a sikertelenül betöltött részek töltődnek újra. A betöltött kártyát
     // nem bántjuk: a szerkesztés alatt álló adat elveszne. Az óratípusok és az
@@ -3031,6 +3224,7 @@
     // a hálózatot).
     window.addEventListener('online', () => {
       // A még meg nem nyitott Beállítások kártyái ('idle') nem töltődnek.
+      if (announcementState === 'failed') loadAnnouncement();
       if (pricingState === 'failed') loadPricing();
       loadInstructorPhoto(); // csak ha a Beállítások már nyitva volt, és a kép nem töltődött be
       if (igState === 'failed') loadInstagramAdmin();
@@ -3043,6 +3237,7 @@
       }
       if (!adminUser) return;
       loadWaitlistCounts(); // csak ha az első lekérés nem sikerült
+      ideasAdmin.retryIfFailed(); // a sikertelen számlálás vagy lista újra
       // Az óratípusok sikeres újratöltése az órák listáját is újratölti.
       if (typesState === 'failed') {
         reloadClassTypes().then(() => { if (classesState === 'failed') loadAdminClasses(); });

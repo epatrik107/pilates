@@ -130,6 +130,16 @@ html:not([data-auth="in"]) [data-nav-user] { display: none !important; }
 .intro-sep { color: var(--sage-600); }
 [data-theme="dark"] .intro-sep { color: var(--sage-500); }
 
+/* ── Főoldal: közlemény (F1) ──────────────────────────────── */
+/* A két link alatt, az eszközsor fölött. A szöveget a js/announcement.js teszi
+   ki (textContent), a legutóbb látottat már a Firebase betöltése előtt. A
+   sage-100 háttéren a sage-800 szöveg világosban és sötétben is 11:1 fölött van. */
+.home-notice {
+  max-width: 34rem; margin: 0 auto .75rem; padding: .625rem .875rem;
+  background: var(--sage-100); color: var(--sage-800); border-radius: .6rem;
+  text-align: center; font-size: .9375rem; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere;
+}
+
 /* Alsó bemutatkozó szöveg */
 .home-about { max-width: 44rem; margin-top: 3rem; font-size: .925rem; line-height: 1.6; color: #595959; }
 .home-about-title { font-size: 1.35rem; font-weight: 700; color: var(--sage-800); margin-bottom: .75rem; text-align: center; }
@@ -637,6 +647,31 @@ a.text-sage:hover { color: var(--sage-700); }
   #admin-tabs .nav-link.btn-sage { font-size: .8125rem; padding-left: .125rem !important; padding-right: .125rem !important; }
 }
 
+/* Az új ötletek száma a Beállítások fülön. Telefonon a fül sarkában ül, így a
+   3 oszlopos rácsban sem szélesíti a gombot. A hidden attribútumot a
+   display felülírná, ezért külön szabály rejti. */
+.admin-tabs .nav-link { position: relative; }
+.tab-badge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 1.25rem; height: 1.25rem; padding: 0 .3rem;
+  border-radius: 999px; background: #b02a37; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1;
+}
+.tab-badge[hidden] { display: none; }
+[data-theme="dark"] .tab-badge { background: #ea868f; color: #1a1510; }
+@media (max-width: 575.98px) { .tab-badge { position: absolute; top: -.375rem; right: -.25rem; } }
+
+/* ── Admin: közlemény és ötletdoboz (Beállítások) ───────── */
+.announcement-count { font-variant-numeric: tabular-nums; }
+.announcement-status { color: var(--sage-800); }
+/* A dátummező is 44 px magas érintési cél. */
+.announcement-until { min-height: 44px; max-width: 12rem; }
+.idea-list { list-style: none; padding: 0; margin: 0; }
+.idea-row { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; padding: .625rem 0; }
+.idea-row + .idea-row { border-top: 1px solid var(--sage-200); }
+.idea-body { flex: 1 1 auto; min-width: 0; }
+/* A vendég szövege a saját sortöréseivel; a hosszú szó (link) is törik, nem tolja szét a kártyát. */
+.idea-body-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.idea-row.is-new { border-left: 3px solid var(--sage-500); padding-left: .625rem; }
+
 /* ── Admin fejléc és „Ma" blokk (AD1) ───────────────────── */
 .admin-h1 { font-size: 1.625rem; line-height: 1.15; }
 @media (min-width: 576px) { .admin-h1 { font-size: 2rem; } }
@@ -1068,6 +1103,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--sage-600); }
 .faq-item[id] { scroll-margin-top: 6rem; }
 .faq-contact-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
 @media (max-width: 575.98px) { .faq-contact-actions { flex-direction: column; } }
+
+/* ── GYIK: névtelen ötletdoboz ────────────────────────────── */
+/* A faq.html#otletdoboz horgony a ragadós menü alá görget, mint a kérdéseknél. */
+#otletdoboz { scroll-margin-top: 6rem; }
+/* Legalább 16 px-es betű: az iOS Safari kisebbnél ránagyít a mezőre. */
+.idea-text { font-size: 1rem; min-height: 7.5rem; }
+.idea-count { font-variant-numeric: tabular-nums; }
+.idea-status { min-height: 1.5em; font-weight: 500; color: var(--sage-800); }
+.idea-status.is-error { color: #b02a37; }
+[data-theme="dark"] .idea-status.is-error { color: #ea868f; }
 
 /* ── Megerősítő ablak (A5, showConfirm) ───────────────────── */
 .confirm-dialog { max-width: 400px; width: 100%; }

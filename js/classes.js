@@ -399,6 +399,40 @@ export async function saveInstagramTiles(tiles) {
   await setDoc(doc(db, 'settings', 'instagram'), { tiles });
 }
 
+// ── Közlemény a főoldalon (F1, nyilvános beállítás) ─────────
+// settings/announcement = { text (legfeljebb 140), until: 'ÉÉÉÉ-HH-NN' | '', updatedAt }.
+// Az érvényességet és a kirajzolást a Firebase nélküli js/announcement.js adja.
+// Alapból (főoldal) hibánál null jön vissza: a hívó ilyenkor a legutóbb látott
+// állapotot hagyja kint. Offline a getDoc a helyi gyorsítótárból is válaszolhat:
+// a „nincs ilyen dokumentum" onnan nem megbízható, az is null. strict: true
+// (admin): csak a kiszolgáló válasza jó, a hiba kivételként megy tovább, így
+// az admin nem ír felül vakon egy kint lévő közleményt.
+// Új exportok: a régi (gyorsítótárból jövő) classes.js-ben nincsenek meg, ezért
+// az oldalak névtér-importtal és létezés-ellenőrzéssel használják.
+export async function getAnnouncement({ strict = false } = {}) {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'announcement'));
+    if (strict) assertSettingsFromServer(snap, 'A közleményt');
+    else if (snap.metadata.fromCache && !snap.exists()) return null;
+    const data = snap.exists() ? snap.data() : {};
+    return {
+      text: typeof data.text === 'string' ? data.text : '',
+      until: typeof data.until === 'string' ? data.until : ''
+    };
+  } catch (err) {
+    if (strict) throw err;
+    return null;
+  }
+}
+
+// Levételkor a hívó üres szöveget és üres dátumot ad. Előbb a kiszolgáló
+// elérhetősége (lásd assertServerReachable): offline a mentés el sem indul.
+export async function saveAnnouncement({ text = '', until = '' } = {}) {
+  const ref = doc(db, 'settings', 'announcement');
+  await assertServerReachable(ref);
+  await setDoc(ref, { text, until, updatedAt: serverTimestamp() });
+}
+
 function addDays(dateStr, days) {
   const d = new Date(dateStr + 'T12:00:00');
   d.setDate(d.getDate() + days);

@@ -78,6 +78,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.11.0/firebase-functions.js">
   <link rel="modulepreload" href="js/format.js">
   <link rel="modulepreload" href="js/schedule-state.js">
+  <link rel="modulepreload" href="js/announcement.js">
   <link rel="modulepreload" href="js/firebase-config.js">
   <link rel="modulepreload" href="js/classes.js">
   <link rel="modulepreload" href="js/bookings.js">
@@ -139,6 +140,34 @@
         <a href="prices.html" class="intro-link">Árak</a>
       </p>
     </header>
+
+    <!-- Közlemény (F1): a statikus HTML-ben csak a rejtett, üres hely van. -->
+    <p id="home-notice" class="home-notice" role="note" hidden></p>
+    <script>
+      // A legutóbb látott közlemény (localStorage) már itt, az alatta lévő rész
+      // első festése előtt megjelenik: ha csak a modul tenné ki, a már kifestett
+      // órarend lejjebb ugrana. A szabály ugyanaz, mint a js/announcement.js-ben
+      // (van szöveg, és a záró nap budapesti idő szerint még nem múlt el); a modul
+      // a betöltésekor ugyanebből az értékből újra kirajzolja, majd a kiszolgálóról frissíti.
+      (function () {
+        try {
+          var n = JSON.parse(localStorage.getItem('bs-home-notice'));
+          if (!n || typeof n.text !== 'string') return;
+          var text = n.text.replace(/\s+/g, ' ').trim().slice(0, 140);
+          var until = typeof n.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.until) ? n.until : '';
+          if (!text) return;
+          if (until) {
+            var d = {};
+            new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit' })
+              .formatToParts(new Date()).forEach(function (p) { d[p.type] = p.value; });
+            if (until < d.year + '-' + d.month + '-' + d.day) return;
+          }
+          var el = document.getElementById('home-notice');
+          el.textContent = text;
+          el.hidden = false;
+        } catch (e) { /* tiltott tároló vagy hibás érték: rejtve marad */ }
+      })();
+    </script>
 
     <!-- Szűrők (M2): mobilon összecsukva, a „Csak szabad helyek" mindig látszik -->
     <div class="schedule-toolbar">
@@ -240,6 +269,7 @@
         <li><a href="tel:+36206658466" class="text-sage">+36 20 665 8466</a></li>
         <li><a href="privacy.html" class="text-sage">Adatvédelem</a></li>
         <li><a href="terms.html" class="text-sage">Házirend</a></li>
+        <li><a href="faq.html#otletdoboz" class="text-sage">Ötletdoboz</a></li>
         <li><a href="https://www.google.com/maps?cid=14158521812655912157" class="text-sage" target="_blank" rel="noopener noreferrer">Értékelj minket a Google-ön<span class="visually-hidden"> (új lapon nyílik meg)</span></a></li>
       </ul>
       <div>&copy; 2026 &middot; Minden jog fenntartva</div>
@@ -259,6 +289,20 @@
       getEndTime, rowAction, mergeFreshClasses,
       seatInfo, resolveTypeParam, normalizeTypeKey, filterClasses, typePageHref
     } from './js/schedule-state.js';
+
+    // ── Közlemény (F1) ──────────────────────────────────────
+    // A legutóbb látott közleményt az elem alatti rövid szkript már az első
+    // festés előtt kitette a localStorage-ból. A js/announcement.js (az
+    // érvényesség és a kirajzolás szabályai) dinamikusan töltődik, a
+    // modulepreload előre letölti: ha egyszer nem érhető el, csak a közlemény
+    // frissítése marad el, az órarend ettől függetlenül működik. Betöltéskor a
+    // tárolt értéket a modul szabályai szerint újra kirajzoljuk (egyező
+    // értéknél nem változik semmi); hibás tárolt érték: rejtve marad.
+    const noticeEl = document.getElementById('home-notice');
+    const noticeApi = import('./js/announcement.js').then((api) => {
+      api.renderNotice(noticeEl, api.readStoredNotice());
+      return api;
+    }).catch(() => null);
 
     const container        = document.getElementById('classes-container');
     const statusEl         = document.getElementById('schedule-status');
@@ -320,6 +364,7 @@
             m.initNavbar();
             m.onAuthStateChanged(m.auth, onAuth);
             loadAvatar(m);
+            loadNotice(m);
           }
           return m;
         }).catch(err => { modsPromise = null; throw err; });
@@ -507,6 +552,22 @@
         state.photoUrl = URL.createObjectURL(blob);
         container.querySelectorAll('img.instructor-avatar').forEach(img => { img.src = state.photoUrl; });
       } catch { /* marad a tartalék kép */ }
+    }
+
+    // ── Közlemény frissítése (F1) ────────────────────────────
+    // Laponként egyszer, az órarendtől függetlenül. Sikertelen olvasásnál
+    // (null vagy hiba) a tárolt állapot marad kint. Egy régi, gyorsítótárból
+    // jövő classes.js-ben még nincs getAnnouncement: akkor sincs teendő.
+    async function loadNotice(m) {
+      if (typeof m.getAnnouncement !== 'function') return;
+      try {
+        const api = await noticeApi;
+        if (!api) return;
+        const fresh = await m.getAnnouncement();
+        if (!fresh) return;
+        api.writeStoredNotice(fresh);
+        api.renderNotice(noticeEl, fresh);
+      } catch { /* marad a tárolt állapot */ }
     }
 
     // ── Kirajzolás (szinkron, hálózat nélkül) ────────────────

@@ -225,5 +225,20 @@ service cloud.firestore {
       allow delete: if isSignedIn()
         && (resource.data.userId == request.auth.uid || isAdmin());
     }
+
+    // ── Névtelen ötletdoboz ───────────────────────────────
+    // Bárki beküldheti, bejelentkezés nélkül is. Csak a szöveg és a kiszolgáló
+    // ideje kerülhet bele: név, e-mail és uid nem. Olvasni és törölni csak az
+    // admin tud, módosítani senki. A szemét ellen az App Check és a hosszkorlát véd.
+    match /ideas/{ideaId} {
+      allow create: if request.resource.data.keys().hasOnly(['text', 'createdAt'])
+        && request.resource.data.keys().hasAll(['text', 'createdAt'])
+        && request.resource.data.text is string
+        && request.resource.data.text.trim().size() >= 3
+        && request.resource.data.text.size() <= 1000
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
   }
 }
