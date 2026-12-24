@@ -1717,10 +1717,10 @@
         </div>`;
     }
 
-    // A résztvevők ablakában a „Bérlet −1" gomb egyelőre ki van kapcsolva:
-    // a tulajdonos még nem szólt róla az adminnak. Visszakapcsolás: true.
-    // A bérletjelvény és a Bérletek fül −1/+1 gombjai ettől függetlenül megmaradnak.
-    const PASS_DEDUCT_IN_PARTICIPANTS = false;
+    // A „Bérlet −1" gomb a résztvevők ablakában: kézi levonás, magától semmi nem
+    // vonódik le. Kikapcsolás: false (a bérletjelvény és a Bérletek fül −1/+1
+    // gombjai akkor is megmaradnak).
+    const PASS_DEDUCT_IN_PARTICIPANTS = true;
 
     // A bérlet gombja: „Bérlet −1", levonás után „Levonva" és „Visszavonás".
     function passActionHtml(b) {
